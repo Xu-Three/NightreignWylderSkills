@@ -39,7 +39,7 @@ namespace RuntimeLayout
         std::uint32_t entry;
         const char* name;
     };
-    // SE 七处原调用逐条回读。AE 用函数边界和独立的被调函数编号交叉定位，
+    // SE 和 1.7 的帧调用另核对实测位置。用函数边界和独立的被调函数编号交叉定位，
     // 不从编号差值或 1.5.97 的函数内位置计算。EP35 / EP29 还要验证实参。
     inline constexpr std::array<Call, static_cast<std::size_t>(Point::Count)> calls{ {
         { { 35565, 36564 }, { 76765, 78641 }, 0x748, 0, "主帧" },
