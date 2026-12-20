@@ -6,6 +6,7 @@
 #include "HookPuppet.h"
 #include "HookSkin.h"
 #include "PileLight.h"
+#include "PileAudio.h"
 #include "PileFire.h"
 #include "PileImpact.h"
 #include "CastTiming.h"
@@ -15,7 +16,7 @@
 
 namespace
 {
-    constexpr auto kVersion = "6.2.0";   // 与 version.txt / xmake.lua 同步
+    constexpr auto kVersion = "6.2.3";   // 与 version.txt / xmake.lua 同步
 
     // 4.9.1：前置框架自检。缺任何一个都会让钩爪 / 桩柱的某段链路静默失效，以前只能靠人工比对日志。
     //   只记日志，不改变行为（TDM 另由 HookFacing / HookAim 取接口时记录）。
@@ -74,11 +75,13 @@ namespace
             }
             CastTiming::Install();
             CastSwitch::Install();
+            PileAudio::Install();
             HookContact::Install();
             HookAim::OnDataLoaded();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             CastSwitch::Reset();
+            PileAudio::Reset(false);
             HookAim::Reset();
             HookPull::Reset();
             HookPuppet::Reset();
@@ -88,6 +91,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
+            PileAudio::Reset(true);
             HookSkin::Reset();
             PileLight::Reset();
             PileFire::Reset();
