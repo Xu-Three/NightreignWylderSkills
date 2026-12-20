@@ -62,7 +62,11 @@ namespace GameSession
         // 直接退出桌面时未必重新进入主菜单。停止本帧的写入和新特效。
         auto* app = RE::Main::GetSingleton();
         if (!app || !app->GetRuntimeData().quitGame) return false;
-        if (active) Reset();
+        if (active) {
+            Reset();
+            logger::info("[兼容] 退出前已清理场景引用");
+            if (auto log = spdlog::default_logger()) log->flush();
+        }
         return true;
     }
 }

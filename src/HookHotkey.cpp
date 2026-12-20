@@ -4,6 +4,7 @@
 #include "HookPull.h"
 #include "HookSight.h"
 #include "Settings.h"
+#include <memory>
 #include <utility>
 
 namespace HookHotkey
@@ -66,6 +67,15 @@ namespace HookHotkey
             std::uint32_t serial{};
             RE::SpellItem* spell{};
         } pendingCost;
+
+        // 仅在当前游戏期间持有两个模型原型，避免首发时重新读盘。
+        // 读档、回菜单或退出时由 Reset 释放。DLL 静态析构时引擎可能已关闭，
+        // 因此不为场景对象注册进程退出时的析构函数。
+        struct Models
+        {
+            RE::NiPointer<RE::NiNode> launcher, grapple;
+        };
+        Models* prepared{};
 
         bool Valid(int slot, Player* player)
         {
@@ -308,21 +318,24 @@ namespace HookHotkey
         last = {};
         branched = 0;
         pendingCost = {};
+        if (prepared) {
+            delete std::exchange(prepared, nullptr);
+            if (Settings::hookLog) logger::info("[预瞄] 已释放预读机械");
+        }
         suppressed = -1;
         HookSight::Reset();
     }
 
     void PrepareModels()
     {
-        if (!forms.token || !Settings::hookPuppet) return;
-        // 仍在读档时预读。模型库管理缓存，临时引用在引擎存活时归还。
-        // DLL 静态析构晚于渲染系统关闭，不能在那里释放场景节点。
-        RE::NiPointer<RE::NiNode> launcher, grapple;
+        if (!forms.token || !Settings::hookPuppet || prepared) return;
+        auto models = std::make_unique<Models>();
         const auto before = Clock::now();
         const RE::BSModelDB::DBTraits::ArgsType args{};
-        RE::BSModelDB::Demand("RuneMagic\\NWSHookLauncherGround.nif", launcher, args);
-        RE::BSModelDB::Demand("RuneMagic\\NWSHookGrappleGround.nif", grapple, args);
-        if (Settings::hookLog) logger::info("[预瞄] 预读机械 {}/{}，耗时 {:.2f} ms", !!launcher, !!grapple,
+        RE::BSModelDB::Demand("RuneMagic\\NWSHookLauncherGround.nif", models->launcher, args);
+        RE::BSModelDB::Demand("RuneMagic\\NWSHookGrappleGround.nif", models->grapple, args);
+        prepared = models.release();
+        if (Settings::hookLog) logger::info("[预瞄] 预读机械 {}/{}，耗时 {:.2f} ms", !!prepared->launcher, !!prepared->grapple,
             std::chrono::duration<float, std::milli>(Clock::now() - before).count());
     }
 

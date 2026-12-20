@@ -121,7 +121,15 @@ namespace HookAim
                 if (!player || a_event->holder != player) return RE::BSEventNotifyControl::kContinue;
                 const std::string_view tag = a_event->tag.c_str();
                 if (tag != Settings::pullStartEvent) {
-                    HookControls::Event(tag);
+                    // BFCO 可能先报告上一招的 attackStop，下一帧才开播本发。
+                    // 只过滤这条旧停招对派生窗口的影响。其余监听和真正的打断仍照常处理。
+                    bool previousStop = false;
+                    if (tag == "attackStop") {
+                        std::lock_guard l(g_lock);
+                        previousStop = g_cast.Pending(g_cast.shot.serial) &&
+                            (!g_cast.shot.started || g_cast.shot.fallback);
+                    }
+                    if (!previousStop) HookControls::Event(tag);
                     HookAttackGuard::OnGraphEvent(tag);
                     HookContact::Event(tag);
                     PileContact::Event(tag);
