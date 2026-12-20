@@ -1,5 +1,6 @@
 // 追踪者技艺 SKSE 插件入口。加载时检查依赖，读档前清理跨帧状态。
 #include "Carry.h"
+#include "GameSession.h"
 #include "RuntimeLayout.h"
 #include "HookAim.h"
 #include "HookContact.h"
@@ -84,21 +85,16 @@ namespace
             PileAudio::Install();
             HookContact::Install();
             HookAim::OnDataLoaded();
+            GameSession::Listen();
             // 无警告时也保留完整的接口自检。游戏正常退出不一定会析构插件日志器。
             if (auto log = spdlog::default_logger()) log->flush();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            CastSwitch::Reset();
-            PileAudio::Reset(false);
-            HookAim::Reset();
-            HookPull::Reset();
-            HookPuppet::Reset();
-            HookSkin::Reset();
-            PileLight::Reset();
-            PileFire::Reset();
+            GameSession::Reset();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
+            GameSession::Begin();
             PileAudio::Reset(true);
             HookSkin::Reset();
             PileLight::Reset();

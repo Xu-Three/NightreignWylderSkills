@@ -67,9 +67,6 @@ namespace HookHotkey
             RE::SpellItem* spell{};
         } pendingCost;
 
-        // 仅持有引擎模型库的两个原型。读档时替换，不引用玩家骨架、控制器或活动特效。
-        RE::NiPointer<RE::NiNode> launcher, grapple;
-
         bool Valid(int slot, Player* player)
         {
             if (slot < 0 || slot >= 8 || !forms.token) return false;
@@ -311,8 +308,6 @@ namespace HookHotkey
         last = {};
         branched = 0;
         pendingCost = {};
-        launcher = {};
-        grapple = {};
         suppressed = -1;
         HookSight::Reset();
     }
@@ -320,7 +315,9 @@ namespace HookHotkey
     void PrepareModels()
     {
         if (!forms.token || !Settings::hookPuppet) return;
-        // 每次短按临时读取会阻塞输入帧。利用读档阶段准备，长按、取消和连发共用。
+        // 仍在读档时预读。模型库管理缓存，临时引用在引擎存活时归还。
+        // DLL 静态析构晚于渲染系统关闭，不能在那里释放场景节点。
+        RE::NiPointer<RE::NiNode> launcher, grapple;
         const auto before = Clock::now();
         const RE::BSModelDB::DBTraits::ArgsType args{};
         RE::BSModelDB::Demand("RuneMagic\\NWSHookLauncherGround.nif", launcher, args);

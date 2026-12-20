@@ -1,4 +1,5 @@
 #include "HookContact.h"
+#include "GameSession.h"
 #include "HookPose.h"
 #include "HookRope.h"
 #include "HookPuppet.h"
@@ -401,6 +402,7 @@ namespace HookPuppet
             static void thunk()
             {
                 func();
+                if (GameSession::Quitting()) return;
                 HookControls::Tick();
                 HookFacing::Update();   // 3.9.2：锁朝向到时释放
                 HookAim::Tick();        // 4.6.0：出膛回调与平滑牵引独立于木偶实例
