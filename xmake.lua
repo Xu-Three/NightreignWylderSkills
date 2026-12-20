@@ -5,7 +5,7 @@ set_xmakever("3.0.0")
 includes("lib/commonlibsse-ng")
 
 set_project("NightreignWylderSkills")
-set_version("6.2.3")
+set_version("6.3.0")
 set_license("MIT")
 
 set_languages("c++23")
@@ -40,6 +40,11 @@ target("NightreignWylderSkills")
     })
     -- Windows 资源编译器独立读取生成的 UTF-8 版本资源。
     add_mrcflags("-c65001", {force = true})
+    -- 复用锁定版 CommonLib 构建并校验的 HDE64，只解析游戏的函数区间。
+    after_load(function(plugin)
+        local dep = plugin:dep("commonlibsse-ng")
+        plugin:add("includedirs", path.join(dep:autogendir(), "minhook-v1.3.4", "minhook-1.3.4", "src", "hde"))
+    end)
     set_pcxxheader("src/pch.h")
     add_files("src/**.cpp")
     add_headerfiles("src/**.h")

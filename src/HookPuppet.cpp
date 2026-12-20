@@ -2,6 +2,7 @@
 #include "HookPose.h"
 #include "HookRope.h"
 #include "HookPuppet.h"
+#include "RuntimeLayout.h"
 #include "HookControls.h"
 #include "HookSkin.h"
 #include "PileLight.h"
@@ -427,7 +428,6 @@ namespace HookPuppet
             static inline REL::Relocation<decltype(thunk)> func;
         };
 
-        bool IsCall(std::uintptr_t a_addr) { return *reinterpret_cast<const std::uint8_t*>(a_addr) == 0xE8; }
     }
 
     void Reset()
@@ -460,19 +460,14 @@ namespace HookPuppet
 
     void Install()
     {
-        const REL::Relocation<std::uintptr_t> mainUpdate{ REL::VariantID(35565, 36564, 0x5BAB10) };
-        const auto frame = mainUpdate.address() + REL::VariantOffset(0x748, 0xC26, 0x7EE).offset();
-        const auto late = mainUpdate.address() + REL::VariantOffset(0x56D, 0x9DC, 0x611).offset();
-        if (!IsCall(frame) || !IsCall(late)) {
-            logger::error("[钩爪] 主循环调用点不是 call 指令（其他插件改过？），木偶钩爪与红温灯不启用");
-            return;
-        }
+        const auto frame = RuntimeLayout::Site(RuntimeLayout::Point::Frame);
+        const auto late = RuntimeLayout::Site(RuntimeLayout::Point::Late);
         const bool curves = HookRope::Load("Data\\SKSE\\Plugins\\NightreignWylderSkills.rope");
         logger::info("[钩索] 绳腹惯性 {:.2f}，{}", Settings::ropeInertia, curves ? "源曲线已载入" : "数据缺失或损坏，使用直线回收");
         auto& trampoline = SKSE::GetTrampoline();
         FrameHook::func = trampoline.write_call<5>(frame, FrameHook::thunk);
-        LateHook::func = trampoline.write_call<5>(late, LateHook::thunk);
+        if (late) LateHook::func = trampoline.write_call<5>(late, LateHook::thunk);
         PileFire::Enable();
-        logger::info("[钩爪] 已挂接主循环（{:X} / {:X}）", frame - REL::Module::get().base(), late - REL::Module::get().base());
+        logger::info("[钩爪] 已挂接主循环（{:X} / {:X}）", frame - REL::Module::get().base(), late ? late - REL::Module::get().base() : 0);
     }
 }

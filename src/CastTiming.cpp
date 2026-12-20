@@ -1,4 +1,5 @@
 #include "CastTiming.h"
+#include "RuntimeLayout.h"
 #include "CastSwitch.h"
 #include "PileOrigin.h"
 #include "HookAim.h"
@@ -43,7 +44,7 @@ namespace CastTiming
         RE::SpellItem* SelectPileTrigger(RE::StaticFunctionTag* tag, RE::SpellItem* standard)
         {
             auto* player = RE::PlayerCharacter::GetSingleton();
-            if (!standard || !player || IsFirstPerson(tag)) return nullptr;
+            if (!RuntimeLayout::Spawn() || !standard || !player || IsFirstPerson(tag)) return nullptr;
             auto* cc = player->GetCharController();
             using State = RE::hkpCharacterStateType;
             if (!cc || (cc->context.currentState != State::kJumping && cc->context.currentState != State::kInAir)) return standard;

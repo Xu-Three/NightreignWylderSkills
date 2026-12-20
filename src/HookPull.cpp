@@ -1,4 +1,5 @@
 #include "HookPull.h"
+#include "RuntimeLayout.h"
 #include "HookMotion.h"
 #include "Carry.h"
 #include "HookAttackGuard.h"
@@ -17,8 +18,6 @@ namespace HookPull
         // 滑行时长随初速缩放（T = fLandSlideTime × clamp(v0/600, 0.25, 1)）
         constexpr float kSlideScaleRef = 600.0f;
         constexpr float kSlideMinScale = 0.25f;
-        // SetLinearVelocityImpl 的 vtable 槽（CommonLib 头文件注释与实际一致）
-        constexpr std::size_t kSetLinearVelocitySlot = 0x07;
 
         State              g_state;
         std::mutex         g_lock;
@@ -421,18 +420,18 @@ namespace HookPull
         }
         // 同 Knockback-SKSE：bhkCharProxyController 的 bhkCharacterController 是第二个 vtable；
         // bhkCharRigidBodyController（玩家）的 bhkCharacterController 是第一个。
-        REL::Relocation<std::uintptr_t> proxyVtbl{ RE::VTABLE_bhkCharProxyController[1] };
-        REL::Relocation<std::uintptr_t> rigidVtbl{ RE::VTABLE_bhkCharRigidBodyController[0] };
-        g_origProxy = reinterpret_cast<SetLinearVelocityFn>(proxyVtbl.write_vfunc(kSetLinearVelocitySlot, ProxyHook));
-        g_origRigid = reinterpret_cast<SetLinearVelocityFn>(rigidVtbl.write_vfunc(kSetLinearVelocitySlot, RigidHook));
-        REL::Relocation<std::uintptr_t> groundVtbl{ RE::VTABLE_bhkCharacterStateOnGround[0] };
-        g_origGround = reinterpret_cast<SimulateFn>(groundVtbl.write_vfunc(0x8, GroundHook));
+        REL::Relocation<std::uintptr_t> proxyVtbl{ RuntimeLayout::Table(0) };
+        REL::Relocation<std::uintptr_t> rigidVtbl{ RuntimeLayout::Table(1) };
+        g_origProxy = reinterpret_cast<SetLinearVelocityFn>(proxyVtbl.write_vfunc(RuntimeLayout::physics[0].slot, ProxyHook));
+        g_origRigid = reinterpret_cast<SetLinearVelocityFn>(rigidVtbl.write_vfunc(RuntimeLayout::physics[1].slot, RigidHook));
+        REL::Relocation<std::uintptr_t> groundVtbl{ RuntimeLayout::Table(2) };
+        g_origGround = reinterpret_cast<SimulateFn>(groundVtbl.write_vfunc(RuntimeLayout::physics[2].slot, GroundHook));
         // 空中 / 起跳状态也挂槽 8（链式调用 Carry 的 thunk，保留惯性逻辑）
-        REL::Relocation<std::uintptr_t> inAirVtbl{ RE::VTABLE_bhkCharacterStateInAir[0] };
-        g_origInAir = reinterpret_cast<SimulateFn>(inAirVtbl.write_vfunc(0x8, InAirHook));
-        REL::Relocation<std::uintptr_t> jumpingVtbl{ RE::VTABLE_bhkCharacterStateJumping[0] };
-        g_origJumping = reinterpret_cast<SimulateFn>(jumpingVtbl.write_vfunc(0x8, JumpingHook));
-        logger::info("[拉拽] 已挂接 SetLinearVelocityImpl（槽 {:X}）与地面 / 空中 / 起跳状态物理模拟（槽 8）", kSetLinearVelocitySlot);
+        REL::Relocation<std::uintptr_t> inAirVtbl{ RuntimeLayout::Table(3) };
+        g_origInAir = reinterpret_cast<SimulateFn>(inAirVtbl.write_vfunc(RuntimeLayout::physics[3].slot, InAirHook));
+        REL::Relocation<std::uintptr_t> jumpingVtbl{ RuntimeLayout::Table(4) };
+        g_origJumping = reinterpret_cast<SimulateFn>(jumpingVtbl.write_vfunc(RuntimeLayout::physics[4].slot, JumpingHook));
+        logger::info("[拉拽] 已挂接 SetLinearVelocityImpl（槽 {:X}）与地面 / 空中 / 起跳状态物理模拟（槽 8）", RuntimeLayout::physics[0].slot);
     }
 
     bool IsInAir()

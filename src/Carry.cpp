@@ -1,5 +1,6 @@
 #include "Blast.h"
 #include "Carry.h"
+#include "RuntimeLayout.h"
 #include "CastSwitch.h"
 #include "Settings.h"
 
@@ -180,10 +181,10 @@ namespace Carry
 
     void Install()
     {
-        REL::Relocation<std::uintptr_t> inAir{ RE::VTABLE_bhkCharacterStateInAir[0] };
-        SimulateHook<0>::func = inAir.write_vfunc(0x8, SimulateHook<0>::thunk);
-        REL::Relocation<std::uintptr_t> jumping{ RE::VTABLE_bhkCharacterStateJumping[0] };
-        SimulateHook<1>::func = jumping.write_vfunc(0x8, SimulateHook<1>::thunk);
+        REL::Relocation<std::uintptr_t> inAir{ RuntimeLayout::Table(3) };
+        SimulateHook<0>::func = inAir.write_vfunc(RuntimeLayout::physics[3].slot, SimulateHook<0>::thunk);
+        REL::Relocation<std::uintptr_t> jumping{ RuntimeLayout::Table(4) };
+        SimulateHook<1>::func = jumping.write_vfunc(RuntimeLayout::physics[4].slot, SimulateHook<1>::thunk);
         logger::info("已挂接空中 / 起跳状态的物理模拟");
     }
 

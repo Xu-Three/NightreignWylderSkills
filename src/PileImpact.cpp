@@ -1,9 +1,9 @@
 #include "PileImpact.h"
+#include "RuntimeLayout.h"
 #include "Settings.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -11,7 +11,7 @@ namespace PileImpact
 {
     namespace
     {
-        // SE 1.5.97 的法术爆炸参数。直接交给游戏创建临时爆炸，不创建投射物或延时符文。
+        // SE 1.5.97 的法术爆炸参数，AE 候选须通过创建点校验和隔离实测。直接交给游戏创建临时爆炸，不创建投射物或延时符文。
         // 不附加范围魔法。由同一轮原生爆炸找到实际目标，避免两个圆心或二次距离衰减。
         struct Blast
         {
@@ -204,13 +204,6 @@ namespace PileImpact
             static inline REL::Relocation<decltype(thunk)> original;
         };
 
-        bool Calls(std::uintptr_t where, std::uint64_t expected)
-        {
-            if (*reinterpret_cast<const std::uint8_t*>(where) != 0xE8) return false;
-            std::int32_t offset;
-            std::memcpy(&offset, reinterpret_cast<const void*>(where + 1), sizeof(offset));
-            return where + 5 + offset == REL::ID(expected).address();
-        }
     }
 
     void OnDataLoaded()
@@ -228,13 +221,12 @@ namespace PileImpact
 
     bool Install()
     {
-        if (REL::Module::get().version() != SKSE::RUNTIME_SSE_1_5_97) return false;
-        const auto visible = REL::ID(42677).address() + 0x38C;
-        const auto damage = REL::ID(42677).address() + 0x3D0;
-        const auto perk = REL::ID(42844).address() + 0xA1;
-        const auto magnitude = REL::ID(33278).address() + 0x60;
-        if (!Calls(visible, 42680) || !Calls(damage, 42835) || !Calls(perk, 23073) ||
-            !Calls(magnitude, 23073) || !Calls(REL::ID(33635).address() + 0x186, 42657)) return false;
+        using Point = RuntimeLayout::Point;
+        if (!RuntimeLayout::Spawn()) return false;
+        const auto visible = RuntimeLayout::Site(Point::Visible);
+        const auto damage = RuntimeLayout::Site(Point::Damage);
+        const auto perk = RuntimeLayout::Site(Point::Weapon);
+        const auto magnitude = RuntimeLayout::Site(Point::Magnitude);
         auto& trampoline = SKSE::GetTrampoline();
         Visible::original = trampoline.write_call<5>(visible, Visible::thunk);
         Damage::original = trampoline.write_call<5>(damage, Damage::thunk);
@@ -246,7 +238,8 @@ namespace PileImpact
     RE::FormID Create(RE::Actor* actor, RE::BGSExplosion* base, RE::NiPoint3 pos, const Shot& shot)
     {
         using Spawn = RE::Explosion* (*)(Blast*);
-        static REL::Relocation<Spawn> spawn{ REL::ID(42657) };
+        const auto spawn = reinterpret_cast<Spawn>(RuntimeLayout::Spawn());
+        if (!spawn) return 0;
         Blast data;
         data.base = base;
         data.cell = actor->GetParentCell();

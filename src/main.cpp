@@ -1,5 +1,6 @@
 // 追踪者技艺 SKSE 插件入口。加载时检查依赖，读档前清理跨帧状态。
 #include "Carry.h"
+#include "RuntimeLayout.h"
 #include "HookAim.h"
 #include "HookContact.h"
 #include "HookFacing.h"
@@ -10,13 +11,14 @@
 #include "PileFire.h"
 #include "PileImpact.h"
 #include "CastTiming.h"
+#include "AirInterface.h"
 #include "CastSwitch.h"
 #include "HookPull.h"
 #include "Settings.h"
 
 namespace
 {
-    constexpr auto kVersion = "6.2.3";   // 与 version.txt / xmake.lua 同步
+    constexpr auto kVersion = "6.3.0";   // 与 version.txt / xmake.lua 同步
 
     // 4.9.1：前置框架自检。缺任何一个都会让钩爪 / 桩柱的某段链路静默失效，以前只能靠人工比对日志。
     //   只记日志，不改变行为（TDM 另由 HookFacing / HookAim 取接口时记录）。
@@ -61,8 +63,11 @@ namespace
         spdlog::flush_on(spdlog::level::warn);
     }
 
+    bool installed = false;
+
     void OnMessage(SKSE::MessagingInterface::Message* a_msg)
     {
+        if (!installed) return;
         switch (a_msg->type) {
         case SKSE::MessagingInterface::kPostLoad:
             HookFacing::OnPostLoad();
@@ -70,6 +75,7 @@ namespace
         case SKSE::MessagingInterface::kDataLoaded:
             CheckDependencies();
             PileImpact::OnDataLoaded();
+            AirInterface::Install();
             if (Settings::enabled) {
                 Carry::OnDataLoaded();
             }
@@ -112,22 +118,41 @@ namespace
 
 extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
 {
-    SKSE::Init(a_skse);
+    if (!a_skse || a_skse->IsEditor()) return false;
+    const auto runtime = a_skse->RuntimeVersion().pack();
+    if (RuntimeLayout::Select(runtime) == RuntimeLayout::Build::Unknown) {
+        OutputDebugStringW(L"NightreignWylderSkills 未适配此运行时，跳过加载");
+        return false;
+    }
+    SKSE::Init(a_skse, SKSE::InitInfo{ .log = false, .trampoline = true, .trampolineSize = 128 });
     SetupLog();
     logger::info("追踪者技艺 SKSE 插件 {} 加载", kVersion);
     if (GetModuleHandleA("NightreignHookJumpInertia.dll")) {
         logger::warn("旧版独立补丁 NightreignHookJumpInertia.dll 仍在加载：钩爪跳惯性会被处理两次，请在 MO2 中禁用“追踪者钩爪跳惯性补丁”");
     }
     Settings::Load();
-    if (auto* papyrus = SKSE::GetPapyrusInterface(); !papyrus || !papyrus->Register(CastTiming::Register))
-        logger::error("[施放] 未能注册桩柱起手接口");
-    SKSE::AllocTrampoline(128);
+    if (!RuntimeLayout::Prepare(runtime, Settings::enabled, Settings::pullEnabled)) {
+        logger::error("[兼容] 主帧或物理状态校验失败，未注册回调或修改游戏调用点");
+        return false;
+    }
+    auto* messages = SKSE::GetMessagingInterface();
+    auto* papyrus = SKSE::GetPapyrusInterface();
+    if (!messages || !papyrus || !SKSE::GetTaskInterface() || SKSE::GetTrampoline().free_size() < 6 * 14) {
+        logger::error("[兼容] SKSE 接口或跳板空间不足，取消安装");
+        return false;
+    }
+    // 注册后不能返回加载失败，否则 SKSE 卸载 DLL 会留下失效的回调。
+    if (!messages->RegisterListener(OnMessage)) return false;
+    if (!papyrus->Register(CastTiming::Register)) {
+        logger::error("[施放] 桩柱接口注册失败，跳过安装");
+        return true;
+    }
     if (Settings::enabled) {
         Carry::Install();
     }
     HookPull::Install();
     // 初爆后的延时铺火独立于钩索、补光和诊断开关。
     HookPuppet::Install();
-    SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
+    installed = true;
     return true;
 }

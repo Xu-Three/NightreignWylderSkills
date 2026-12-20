@@ -96,10 +96,10 @@ namespace HookSkin
             auto* loaded = cell && cell->IsAttached() ? cell->GetRuntimeData().loadedData : nullptr;
             auto* scene = loaded ? loaded->cell3D.get() : nullptr;
             if (!scene) return false;
-            // 只在主更新中挂到当前区域的动态节点。切换区域时先释放旧树。
-            using Dynamic = RE::NiAVObject*(RE::TESObjectCELL*);
-            static REL::Relocation<Dynamic> dynamic{ REL::VariantID(18916, 19339, 0x28BF00) };
-            auto* object = dynamic(cell);
+            // 1.5.97 的 18916 读取当前区域节点的第 5 个子节点。
+            // 直接走运行时布局，避免在其他版本调用未经确认的私有函数。
+            const auto& children = scene->GetChildren();
+            auto* object = children.size() > 4 && children.capacity() > 4 ? children[4].get() : nullptr;
             auto* node = object ? object->AsNode() : nullptr;
             if (!node || !(node->world.scale > 0.0001f)) return false;
             if (tube.root && tube.cell.get() == scene && tube.parent.get() == node && tube.root->parent == node)
