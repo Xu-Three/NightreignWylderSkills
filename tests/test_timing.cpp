@@ -87,6 +87,7 @@ namespace RE {
         }
     };}
 }
+namespace RuntimeLayout {std::uintptr_t target=1; std::uintptr_t Spawn(){ return target; }}
 namespace PileOrigin {
     bool Cast(RE::StaticFunctionTag*, RE::Actor*, RE::SpellItem*){return true;}
 }
@@ -104,6 +105,9 @@ int main(){
     using State=RE::hkpCharacterStateType;
     for(bool first:{true,false})for(bool marked:{true,false})for(auto state:{State::kGround,State::kJumping,State::kInAir}){
         camera->first=first;p->jump=marked;p->controller.context.currentState=state;
+        RuntimeLayout::target=0;
+        assert(!SelectPileTrigger(nullptr,&regular));
+        RuntimeLayout::target=1;
         auto* spell=SelectPileTrigger(nullptr,&regular);
         if(first)assert(!spell);
         else if(!marked || state==State::kGround)assert(spell==&regular);
