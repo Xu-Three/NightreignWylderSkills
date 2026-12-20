@@ -35,9 +35,7 @@ namespace RuntimeLayout
             if (!match) return 0;
             const auto offset = match - start;
             if (main && code.size() - offset > 0x60) return 0;
-            if (build == Build::SE && offset != calls[index].seOffset) return 0;
-            if (build == Build::AE17 && offset != (main ? 0xC3D : 0x9EE)) return 0;
-            return match;
+            return calls[index].Accepts(build, offset) ? match : 0;
         }
     }
 
@@ -80,9 +78,6 @@ namespace RuntimeLayout
             }
             i += n;
         }
-        if (!match) return 0;
-        const auto offset = match - start;
-        if (build == Build::SE && offset != rule.seOffset) return 0;
-        return match;
+        return match && rule.Accepts(build, match - start) ? match : 0;
     }
 }

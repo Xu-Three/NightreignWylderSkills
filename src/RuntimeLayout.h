@@ -8,14 +8,14 @@
 namespace RuntimeLayout
 {
     using Address = std::uintptr_t;
-    enum class Build { Unknown, SE, AE, GOG, AE17 };
+    enum class Build { Unknown, SE, AE640, AE1170, GOG, AE17 };
 
     constexpr Build Select(std::uint32_t runtime)
     {
         switch (runtime) {
         case 0x01050610: return Build::SE;
-        case 0x01062800:
-        case 0x01064920: return Build::AE;
+        case 0x01062800: return Build::AE640;
+        case 0x01064920: return Build::AE1170;
         case 0x010649B1: return Build::GOG;  // SKSE 的末位表示商店，地址库文件头仍为 0
         case 0x01070680: return Build::AE17;
         default: return Build::Unknown;
@@ -35,20 +35,32 @@ namespace RuntimeLayout
     struct Call
     {
         Pair owner, callee;
-        std::size_t seOffset;
+        std::uint16_t se, ae640, ae1170, ae17;
         std::uint32_t entry;
         const char* name;
+
+        constexpr bool Accepts(Build build, std::size_t offset) const
+        {
+            switch (build) {
+            case Build::SE: return offset == se;
+            case Build::AE640: return offset == ae640;
+            case Build::AE1170: return offset == ae1170;
+            case Build::AE17: return offset == ae17;
+            case Build::GOG: return true;  // 只有地址库，仍须通过边界、目标和指令检查
+            default: return false;
+            }
+        }
     };
-    // SE 和 1.7 的帧调用另核对实测位置。用函数边界和独立的被调函数编号交叉定位，
-    // 不从编号差值或 1.5.97 的函数内位置计算。EP35 / EP29 还要验证实参。
+    // 四列位置分别来自 1.5.97、1.6.640、1.6.1170、1.7.104 的实际调用。
+    // 位置只用于复核，在所属函数内按独立目标和上下文找到唯一指令后才接受。
     inline constexpr std::array<Call, static_cast<std::size_t>(Point::Count)> calls{ {
-        { { 35565, 36564 }, { 76765, 78641 }, 0x748, 0, "主帧" },
-        { { 35565, 36564 }, { 90944, 93519 }, 0x56D, 0, "晚帧" },
-        { { 42677, 43849 }, { 42680, 43852 }, 0x38C, 0, "爆炸可见性" },
-        { { 42677, 43849 }, { 42835, 44004 }, 0x3D0, 0, "爆炸伤害" },
-        { { 42844, 44016 }, { 23073, 23526 }, 0x0A1, 35, "武器增益" },
-        { { 33278, 34053 }, { 23073, 23526 }, 0x060, 29, "法术强度" },
-        { { 33635, 34413 }, { 42657, 43829 }, 0x186, 0, "创建爆炸" }
+        { { 35565, 36564 }, { 76765, 78641 }, 0x748, 0xC26, 0xC2B, 0xC3D, 0, "主帧" },
+        { { 35565, 36564 }, { 90944, 93519 }, 0x56D, 0x9DC, 0x9DC, 0x9EE, 0, "晚帧" },
+        { { 42677, 43849 }, { 42680, 43852 }, 0x38C, 0x3C2, 0x3C2, 0x3C2, 0, "爆炸可见性" },
+        { { 42677, 43849 }, { 42835, 44004 }, 0x3D0, 0x406, 0x406, 0x406, 0, "爆炸伤害" },
+        { { 42844, 44016 }, { 23073, 23526 }, 0x0A1, 0x096, 0x096, 0x096, 35, "武器增益" },
+        { { 33278, 34053 }, { 23073, 23526 }, 0x060, 0x060, 0x060, 0x060, 29, "法术强度" },
+        { { 33635, 34413 }, { 42657, 43829 }, 0x186, 0x18C, 0x18C, 0x199, 0, "创建爆炸" }
     } };
 
     struct VFunc

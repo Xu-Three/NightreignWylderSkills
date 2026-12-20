@@ -84,6 +84,8 @@ namespace
             PileAudio::Install();
             HookContact::Install();
             HookAim::OnDataLoaded();
+            // 无警告时也保留完整的接口自检。游戏正常退出不一定会析构插件日志器。
+            if (auto log = spdlog::default_logger()) log->flush();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             CastSwitch::Reset();
@@ -154,5 +156,6 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
     // 初爆后的延时铺火独立于钩索、补光和诊断开关。
     HookPuppet::Install();
     installed = true;
+    if (auto log = spdlog::default_logger()) log->flush();
     return true;
 }
