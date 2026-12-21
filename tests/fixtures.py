@@ -33,7 +33,7 @@ def velocity_unit(src):
     blast = (src / "Blast.cpp").read_text(encoding="utf-8-sig")
     carry = (src / "Carry.cpp").read_text(encoding="utf-8-sig")
     body = (blast[unique(blast, "namespace Blast"):] + "\n"
-            + carry[unique(carry, "namespace Carry"):unique(carry, "        template <int N>")] + "    }\n}\n")
+            + carry[unique(carry, "namespace Carry"):unique(carry, "        class GraphSink :")] + "    }\n}\n")
     clock = "using Clock = std::chrono::steady_clock;"
     if body.count(clock) != 2:
         raise ValueError("惯性时钟实现变化，请检查模拟时钟")
