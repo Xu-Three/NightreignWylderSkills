@@ -5,7 +5,8 @@
 // 水平自拉、钩爪跳交接和落地滑行共用控制器。竖直速度始终由游戏处理。
 namespace HookPull
 {
-    void Install();
+    void Install(std::uint32_t runtime);
+    bool CarryActive();
     void Reset();
     void OnCast();
     void OnGraphEvent(std::string_view tag);

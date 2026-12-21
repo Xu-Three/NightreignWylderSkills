@@ -1,11 +1,12 @@
 #include "RuntimeLayout.h"
+#include "PhysicsChain.h"
+#include <cstring>
 
 namespace RuntimeLayout
 {
     namespace
     {
         std::array<Address, calls.size()> sites{};
-        std::array<Address, physics.size()> tables{};
         Address spawn{};
 
         bool Inside(REL::Segment::Name name, Address address, std::size_t size)
@@ -27,24 +28,35 @@ namespace RuntimeLayout
             return { reinterpret_cast<const std::uint8_t*>(address), size };
         }
 
-        bool CheckTable(std::size_t index, Build build)
+        // 仅记录 Steam 已确认位置的直接调用目标。绝不通过改写后的入口安装帧回调。
+        void DescribeFrame(Build build, const Call& rule, std::span<const std::uint8_t> code)
         {
-            const auto& row = physics[index];
-            const auto table = REL::ID(row.table.Id(build)).address();
-            const auto target = REL::ID(row.callee.Id(build)).address();
-            if (!Inside(REL::Segment::rdata, table, (row.slot + 1) * sizeof(Address)) ||
-                !Inside(REL::Segment::textx, target, 1) ||
-                reinterpret_cast<const Address*>(table)[row.slot] != target) {
-                logger::error("[兼容] 物理虚表 {} 槽 {} 未指向 {}，取消安装",
-                    row.table.Id(build), row.slot, row.callee.Id(build));
-                return false;
-            }
-            tables[index] = table;
-            return true;
+            const std::size_t offset = build == Build::SE ? rule.se : build == Build::AE640 ? rule.ae640 :
+                build == Build::AE1170 ? rule.ae1170 : build == Build::AE17 ? rule.ae17 : 0;
+            if (!offset || offset + 5 > code.size() || code[offset] != 0xE8) return;
+            std::int32_t delta{};
+            std::memcpy(&delta, code.data() + offset + 1, sizeof(delta));
+            const auto dest = reinterpret_cast<Address>(code.data() + offset + 5) + delta;
+            logger::warn("[兼容] {} +{:X} 直接目标所在模块 {}，未跟随跳板", rule.name, offset, PhysicsChain::Owner(dest));
         }
     }
 
-    bool Prepare(std::uint32_t runtime, bool carry, bool pull)
+    void InspectPhysics(std::size_t index, Build build, PhysicsChain::Slot& slot)
+    {
+        const auto& row = physics[index];
+        const auto table = REL::ID(row.table.Id(build)).address();
+        const auto target = REL::ID(row.callee.Id(build)).address();
+        if (!Inside(REL::Segment::rdata, table, (row.slot + 1) * sizeof(Address)) ||
+            !Inside(REL::Segment::textx, target, 1)) {
+            slot.error = "地址库指向本体预期节区以外";
+            return;
+        }
+        slot.cell = reinterpret_cast<Address*>(table + row.slot * sizeof(Address));
+        slot.original = target;
+        PhysicsChain::Inspect(slot);
+    }
+
+    bool Prepare(std::uint32_t runtime)
     {
         const auto build = Select(runtime);
         const auto& exe = REL::Module::get();
@@ -54,10 +66,6 @@ namespace RuntimeLayout
             return false;
         }
         logger::info("[兼容] 本体 {}，SKSE 运行时 {:08X}", exe.version().string("."), runtime);
-        // 必须在 Carry 和 HookPull 依次挂同一槽之前完成，保留两者原有的调用顺序。
-        for (std::size_t i = 0; i < physics.size(); ++i) {
-            if ((pull || (carry && i >= 3)) && !CheckTable(i, build)) return false;
-        }
         bool pile = true;
         for (std::size_t i = 0; i < calls.size(); ++i) {
             const auto point = static_cast<Point>(i);
@@ -70,6 +78,7 @@ namespace RuntimeLayout
                 logger::error("[兼容] {} 调用不唯一或不匹配，{} → {}，函数长度 {:X}",
                     rule.name, rule.owner.Id(build), rule.callee.Id(build), code.size());
                 if (point >= Point::Visible) pile = false;
+                else DescribeFrame(build, rule, code);
             } else {
                 logger::info("[兼容] {} {}+{:X} → {}", rule.name, rule.owner.Id(build),
                     sites[i] - start, rule.callee.Id(build));
@@ -90,5 +99,4 @@ namespace RuntimeLayout
 
     Address Site(Point point) { return sites[static_cast<std::size_t>(point)]; }
     Address Spawn() { return spawn; }
-    Address Table(std::size_t index) { return tables[index]; }
 }

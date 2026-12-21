@@ -8,10 +8,10 @@
 //   钩爪跳惯性（约 900~2000 /s）被清掉，看起来像出招后垂直落地。Papyrus 补冲量间隔不稳会卡顿，所以在物理步里逐帧处理。
 namespace Carry
 {
-    void Install();          // SKSE 加载时：挂空中 / 起跳状态的 SimulateStatePhysics 虚函数
+    void AfterAir(RE::bhkCharacterController* cc);  // 玩家空中或起跳物理步完成后、水平拉拽之前
     void OnDataLoaded();     // 查找钩爪跳空中标记
     void OnGameLoaded();     // 读档 / 新游戏：给玩家挂动画事件监听
-    // 4.9.1：钩爪拉拽 / 钩爪跳交接开始时结束残留的惯性保持。空中物理钩子是链式的（HookPull 在 Carry 之后写），
+    // 4.9.1：钩爪拉拽 / 钩爪跳交接开始时结束残留的惯性保持。空中物理共用一次挂接（HookPull 在 Carry 之后写），
     //   拉拽期间本来就以 HookPull 为准；这里防的是拉拽提前结束后 Carry 仍按旧速度把人带偏。
     void Cancel(const char* a_why);
 }

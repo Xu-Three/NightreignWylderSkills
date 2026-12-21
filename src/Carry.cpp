@@ -1,6 +1,6 @@
 #include "Blast.h"
 #include "Carry.h"
-#include "RuntimeLayout.h"
+#include "HookPull.h"
 #include "CastSwitch.h"
 #include "Settings.h"
 
@@ -114,25 +114,6 @@ namespace Carry
             }
         }
 
-        template <int N>
-        struct SimulateHook
-        {
-            static void thunk(RE::bhkCharacterState* a_this, RE::bhkCharacterController* a_cc)
-            {
-                func(a_this, a_cc);
-                auto* player = RE::PlayerCharacter::GetSingleton();
-                if (!a_cc || !player || player->GetCharController() != a_cc) {
-                    return;
-                }
-                if (Blast::Apply(a_cc)) {   // 0.2.0：空中打桩爆炸冲量优先，期间不做钩爪跳惯性
-                    End("空中打桩爆炸接管");
-                    return;
-                }
-                Apply(a_cc);
-            }
-            static inline REL::Relocation<decltype(thunk)> func;
-        };
-
         class GraphSink : public RE::BSTEventSink<RE::BSAnimationGraphEvent>
         {
         public:
@@ -153,8 +134,10 @@ namespace Carry
                     return RE::BSEventNotifyControl::kContinue;
                 }
                 const std::string_view tag = a_event->tag.c_str() ? a_event->tag.c_str() : "";
-                if (!Settings::blastEvent.empty() && tag == Settings::blastEvent) {
-                    CastSwitch::ConfirmAirBlast();
+                const bool blast = !Settings::blastEvent.empty() && tag == Settings::blastEvent;
+                if (blast) CastSwitch::ConfirmAirBlast();  // 选招仍需该事件，独立于上冲速度。
+                if (!HookPull::CarryActive()) return RE::BSEventNotifyControl::kContinue;
+                if (blast) {
                     if (Settings::pileBlast) Blast::Begin(player, ++g_sequence, 0.0f);   // 0.2.1：剪辑 0.667 s 的 NWS_PileBlast（爆炸上冲开始）
                 } else if (tag == "PIE"sv && Settings::pileBlast) {
                     const std::string_view pay = a_event->payload.c_str() ? a_event->payload.c_str() : "";
@@ -179,13 +162,13 @@ namespace Carry
         };
     }
 
-    void Install()
+    void AfterAir(RE::bhkCharacterController* cc)
     {
-        REL::Relocation<std::uintptr_t> inAir{ RuntimeLayout::Table(3) };
-        SimulateHook<0>::func = inAir.write_vfunc(RuntimeLayout::physics[3].slot, SimulateHook<0>::thunk);
-        REL::Relocation<std::uintptr_t> jumping{ RuntimeLayout::Table(4) };
-        SimulateHook<1>::func = jumping.write_vfunc(RuntimeLayout::physics[4].slot, SimulateHook<1>::thunk);
-        logger::info("已挂接空中 / 起跳状态的物理模拟");
+        if (Blast::Apply(cc)) {
+            End("空中打桩爆炸接管");
+            return;
+        }
+        Apply(cc);
     }
 
     void OnDataLoaded()

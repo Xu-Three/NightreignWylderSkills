@@ -19,7 +19,7 @@
 
 namespace
 {
-    constexpr auto kVersion = "6.3.0";   // 与 version.txt / xmake.lua 同步
+    constexpr auto kVersion = "6.3.1";   // 与 version.txt / xmake.lua 同步
 
     // 4.9.1：前置框架自检。缺任何一个都会让钩爪 / 桩柱的某段链路静默失效，以前只能靠人工比对日志。
     //   只记日志，不改变行为（TDM 另由 HookFacing / HookAim 取接口时记录）。
@@ -129,8 +129,8 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
         logger::warn("旧版独立补丁 NightreignHookJumpInertia.dll 仍在加载：钩爪跳惯性会被处理两次，请在 MO2 中禁用“追踪者钩爪跳惯性补丁”");
     }
     Settings::Load();
-    if (!RuntimeLayout::Prepare(runtime, Settings::enabled, Settings::pullEnabled)) {
-        logger::error("[兼容] 主帧或物理状态校验失败，未注册回调或修改游戏调用点");
+    if (!RuntimeLayout::Prepare(runtime)) {
+        logger::error("[兼容] 运行时或主帧校验失败，未注册回调或修改游戏调用点");
         return false;
     }
     auto* messages = SKSE::GetMessagingInterface();
@@ -145,10 +145,7 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
         logger::error("[施放] 桩柱接口注册失败，跳过安装");
         return true;
     }
-    if (Settings::enabled) {
-        Carry::Install();
-    }
-    HookPull::Install();
+    HookPull::Install(runtime);
     // 初爆后的延时铺火独立于钩索、补光和诊断开关。
     HookPuppet::Install();
     installed = true;

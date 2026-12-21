@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <span>
 
+namespace PhysicsChain { struct Slot; }
+
 namespace RuntimeLayout
 {
     using Address = std::uintptr_t;
@@ -79,8 +81,8 @@ namespace RuntimeLayout
 
     // 使用 PE 异常表给出的单个函数区间，解码时不读取区间以外的内存。
     Address Find(Point point, Build build, std::span<const std::uint8_t> code, Address start, Address target);
-    bool Prepare(std::uint32_t runtime, bool carry, bool pull);
+    bool Prepare(std::uint32_t runtime);
     Address Site(Point point);
     Address Spawn();
-    Address Table(std::size_t index);
+    void InspectPhysics(std::size_t index, Build build, PhysicsChain::Slot& slot);
 }

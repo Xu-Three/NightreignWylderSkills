@@ -1,5 +1,6 @@
 #include "HookPull.h"
 #include "RuntimeLayout.h"
+#include "PhysicsChain.h"
 #include "HookMotion.h"
 #include "Carry.h"
 #include "HookAttackGuard.h"
@@ -32,11 +33,8 @@ namespace HookPull
 
         using SetLinearVelocityFn = void (*)(RE::bhkCharacterController*, const RE::hkVector4&);
         using SimulateFn = void (*)(RE::bhkCharacterState*, RE::bhkCharacterController*);
-        SetLinearVelocityFn g_origProxy = nullptr;
-        SetLinearVelocityFn g_origRigid = nullptr;
-        SimulateFn          g_origGround = nullptr;
-        SimulateFn          g_origInAir = nullptr;
-        SimulateFn          g_origJumping = nullptr;
+        PhysicsChain::Slots slots{};
+        std::atomic<PhysicsChain::Mode> mode{ PhysicsChain::Mode{} };
 
         float Seconds(Clock::time_point a_from)
         {
@@ -108,7 +106,7 @@ namespace HookPull
 
     void Begin(RE::PlayerCharacter* a_player, const HookAim::Shot& a_shot, bool a_castAirborne)
     {
-        if (!Settings::pullEnabled || !a_player || !a_shot.serial) {
+        if (!mode.load().pull || !a_player || !a_shot.serial) {
             return;
         }
         // 定稿：钩爪没命中场景或目标时不位移（地面同样生效）。
@@ -274,7 +272,7 @@ namespace HookPull
     void OnGraphEvent(std::string_view tag)
     {
         if (tag == "NWS_HookJumpGo"sv) {
-            if (!Settings::jumpHandoff || !Settings::pullEnabled) End("NWS_HookJumpGo");
+            if (!Settings::jumpHandoff || !mode.load().pull) End("NWS_HookJumpGo");
             else if (!BeginJump()) End("钩爪跳交接失败");
             return;
         }
@@ -323,31 +321,18 @@ namespace HookPull
             }
         }
 
-        void ProxyHook(RE::bhkCharacterController* a_this, const RE::hkVector4& a_vel)
+        template <std::size_t I>
+        void VelocityHook(RE::bhkCharacterController* cc, const RE::hkVector4& velocity)
         {
             RE::hkVector4 v;
-            v.quad = a_vel.quad;
-            Apply(a_this, v);
-            g_origProxy(a_this, v);
+            v.quad = velocity.quad;
+            if (mode.load().pull && !PhysicsChain::Dispatch<I>::busy) Apply(cc, v);
+            PhysicsChain::Dispatch<I>::template Call<SetLinearVelocityFn>(slots[I], cc, v);
         }
 
-        void RigidHook(RE::bhkCharacterController* a_this, const RE::hkVector4& a_vel)
-        {
-            RE::hkVector4 v;
-            v.quad = a_vel.quad;
-            Apply(a_this, v);
-            g_origRigid(a_this, v);
-        }
-
-        // 空中 / 起跳状态的物理模拟钩子。
-        //   Carry::Install() 先挂了同一个槽 8，write_vfunc 返回的是它的 thunk，链式调用保留钩爪跳惯性 / 打桩冲量；
-        //   本钩子只更新「是否离地」标志并做水平速度兜底，不动竖直速度（重力照常）。
+        // 空中、起跳各只写一次槽。前一个插件先算，随后处理惯性，最后交给自拉。
         void AirHookCommon(RE::bhkCharacterController* a_cc, const char* a_state)
         {
-            auto* player = RE::PlayerCharacter::GetSingleton();
-            if (!a_cc || !player || player->GetCharController() != a_cc) {
-                return;
-            }
             const bool wasAir = g_airborne.exchange(true, std::memory_order_relaxed);
             if (!wasAir && Settings::airDiag && Settings::hookLog) {
                 logger::info("[空中] 进入{}状态（物理步），钩爪自拉只写水平速度", a_state);
@@ -365,23 +350,9 @@ namespace HookPull
             }
         }
 
-        void InAirHook(RE::bhkCharacterState* a_this, RE::bhkCharacterController* a_cc)
+        // 地面状态算完本步速度后再做水平速度兜底。
+        void GroundHook(RE::bhkCharacterController* a_cc)
         {
-            g_origInAir(a_this, a_cc);
-            AirHookCommon(a_cc, "空中");
-        }
-
-        void JumpingHook(RE::bhkCharacterState* a_this, RE::bhkCharacterController* a_cc)
-        {
-            g_origJumping(a_this, a_cc);
-            AirHookCommon(a_cc, "起跳");
-        }
-
-        // 兜底：地面状态算完本步速度后再写一次（同 Carry 挂空中 / 起跳状态的位置）。
-        // 若 SetLinearVelocityImpl 被别的系统随后覆盖，这一写能保证本步仍按拉拽速度移动。
-        void GroundHook(RE::bhkCharacterState* a_this, RE::bhkCharacterController* a_cc)
-        {
-            g_origGround(a_this, a_cc);
             auto* player = RE::PlayerCharacter::GetSingleton();
             bool landed = false;
             if (a_cc && player && player->GetCharController() == a_cc) {
@@ -410,33 +381,69 @@ namespace HookPull
             Apply(a_cc, v);
             a_cc->outVelocity.quad = v.quad;
         }
+        template <std::size_t I>
+        void Simulate(RE::bhkCharacterState* state, RE::bhkCharacterController* cc)
+        {
+            if (!PhysicsChain::Dispatch<I>::template Call<SimulateFn>(slots[I], state, cc)) return;
+            const auto active = mode.load();
+            if constexpr (I == 2) {
+                if (active.pull) GroundHook(cc);
+            } else {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                if (!cc || !player || player->GetCharController() != cc) return;
+                if (active.carry) Carry::AfterAir(cc);
+                if (active.pull) AirHookCommon(cc, I == 3 ? "空中" : "起跳");
+            }
+        }
     }
 
-    void Install()
+    void Install(std::uint32_t runtime)
     {
-        if (!Settings::pullEnabled) {
-            logger::info("[拉拽] 未启用（[Hook] bPull=0）");
-            return;
+        using PhysicsChain::Address;
+        const auto build = RuntimeLayout::Select(runtime);
+        const PhysicsChain::Mode requested{ Settings::enabled, Settings::pullEnabled };
+        const PhysicsChain::Hooks hooks{
+            reinterpret_cast<Address>(&VelocityHook<0>), reinterpret_cast<Address>(&VelocityHook<1>),
+            reinterpret_cast<Address>(&Simulate<2>), reinterpret_cast<Address>(&Simulate<3>),
+            reinterpret_cast<Address>(&Simulate<4>)
+        };
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            if (requested.pull || (requested.carry && i >= 3)) RuntimeLayout::InspectPhysics(i, build, slots[i]);
         }
-        // 同 Knockback-SKSE：bhkCharProxyController 的 bhkCharacterController 是第二个 vtable；
-        // bhkCharRigidBodyController（玩家）的 bhkCharacterController 是第一个。
-        REL::Relocation<std::uintptr_t> proxyVtbl{ RuntimeLayout::Table(0) };
-        REL::Relocation<std::uintptr_t> rigidVtbl{ RuntimeLayout::Table(1) };
-        g_origProxy = reinterpret_cast<SetLinearVelocityFn>(proxyVtbl.write_vfunc(RuntimeLayout::physics[0].slot, ProxyHook));
-        g_origRigid = reinterpret_cast<SetLinearVelocityFn>(rigidVtbl.write_vfunc(RuntimeLayout::physics[1].slot, RigidHook));
-        REL::Relocation<std::uintptr_t> groundVtbl{ RuntimeLayout::Table(2) };
-        g_origGround = reinterpret_cast<SimulateFn>(groundVtbl.write_vfunc(RuntimeLayout::physics[2].slot, GroundHook));
-        // 空中 / 起跳状态也挂槽 8（链式调用 Carry 的 thunk，保留惯性逻辑）
-        REL::Relocation<std::uintptr_t> inAirVtbl{ RuntimeLayout::Table(3) };
-        g_origInAir = reinterpret_cast<SimulateFn>(inAirVtbl.write_vfunc(RuntimeLayout::physics[3].slot, InAirHook));
-        REL::Relocation<std::uintptr_t> jumpingVtbl{ RuntimeLayout::Table(4) };
-        g_origJumping = reinterpret_cast<SimulateFn>(jumpingVtbl.write_vfunc(RuntimeLayout::physics[4].slot, JumpingHook));
-        logger::info("[拉拽] 已挂接 SetLinearVelocityImpl（槽 {:X}）与地面 / 空中 / 起跳状态物理模拟（槽 8）", RuntimeLayout::physics[0].slot);
+        const auto active = PhysicsChain::Install(slots, hooks, requested);
+        mode.store(active);
+        constexpr const char* names[]{ "代理速度", "刚体速度", "地面", "空中", "起跳" };
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            const auto& s = slots[i];
+            const auto& row = RuntimeLayout::physics[i];
+            if (s.error) {
+                logger::warn("[兼容] {} 物理虚表 {} 槽 {}，原目标 {}，当前 {}，{}",
+                    names[i], row.table.Id(build), row.slot, row.callee.Id(build),
+                    s.owner.empty() ? "未识别" : s.owner.c_str(), s.error);
+            } else if (!s.owner.empty()) {
+                logger::info("[兼容] {} 物理虚表 {} 槽 {}，前序 {}，{}",
+                    names[i], row.table.Id(build), row.slot, s.owner,
+                    (active.pull || (i >= 3 && active.carry)) ? "已串接" : "保留原入口");
+            }
+        }
+        if (requested.pull && !active.pull)
+            logger::warn("[兼容] 停用自拉、钩爪跳速度交接和滑行，离地判定改读角色控制器");
+        if (requested.carry && !active.carry)
+            logger::warn("[兼容] 停用空中惯性和桩柱上冲，保留空中选招与伤害");
+        logger::info("[兼容] 物理状态：自拉={}，惯性={}", active.pull, active.carry);
     }
+
+    bool CarryActive() { return mode.load().carry; }
 
     bool IsInAir()
     {
-        return g_airborne.load(std::memory_order_relaxed);
+        if (mode.load().pull) return g_airborne.load(std::memory_order_relaxed);
+        // 无完整物理步监听时不能使用永远为假的缓存，也不读 BFCO 会短暂清除的动画变量。
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* cc = player ? player->GetCharController() : nullptr;
+        if (!cc) return false;
+        const auto state = cc->context.currentState;
+        return state == RE::hkpCharacterStateType::kInAir || state == RE::hkpCharacterStateType::kJumping;
     }
 
     void OnCast()
