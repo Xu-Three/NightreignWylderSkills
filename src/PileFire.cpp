@@ -286,7 +286,7 @@ namespace PileFire
                 shot.fire = fireBase;
             }
         }
-        if (Settings::pileLog) logger::info("[试算 #{}] 主手={:08X} 面板={:.5f} 倍率={:.5f} 原段={:.4f} 物理={:.4f} 火焰={:.4f}",
+        if (Settings::pileLog) logger::info("[初爆面板 #{}] 主手={:08X} 面板={:.5f} 倍率={:.5f} 原段={:.4f} 物理={:.4f} 火焰={:.4f}",
             field.serial, start.weapon, start.value, start.rate, power.half, shot.power.half, shot.fire);
         const auto id = PileImpact::Create(actor, explosion, origin, shot);
         PileContact::Strike(field.serial);
