@@ -22,6 +22,7 @@ namespace CastSwitch
         std::array<Id, 9> hook{};
         std::atomic<std::uint64_t> epoch{};
         std::atomic<bool> airPile{};
+        std::atomic<bool> panelRequest{};
 
         RE::EffectSetting* pileMarker{};
         RE::EffectSetting* cooldown{};
@@ -149,6 +150,7 @@ namespace CastSwitch
                 const auto ticket = ++epoch;
                 const auto kind = it - triggers.begin();
                 requested = kind == 0 ? View::hook : View::pile;
+                panelRequest = kind != 0;
                 // 施法通知不能证明空中剪辑真的播出，普通施放也可能收到 803。
                 // 这里只撤销旧信号，由本次剪辑的 NWS_PileBlast 单独置位。
                 airPile = false;
@@ -179,6 +181,7 @@ namespace CastSwitch
     {
         ++epoch;
         requested = View::none;
+        panelRequest = false;
         ReleaseView();
         airPile = false;
         std::lock_guard lock(gate);
@@ -228,6 +231,8 @@ namespace CastSwitch
     {
         airPile = true;
     }
+
+    bool TakePanelRequest() { return panelRequest.exchange(false); }
 
     bool TakeAirPile()
     {

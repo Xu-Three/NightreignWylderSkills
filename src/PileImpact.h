@@ -11,6 +11,7 @@ namespace PileImpact
         RE::FormID spell;
         PilePower::Power power;
         bool charged{};
+        float fire{};
     };
 
     bool Install();

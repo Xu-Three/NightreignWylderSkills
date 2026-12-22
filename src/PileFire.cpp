@@ -4,6 +4,7 @@
 #include "PileWorld.h"
 #include "PileImpact.h"
 #include "Settings.h"
+#include <chrono>
 #include <deque>
 #include <iterator>
 
@@ -14,6 +15,32 @@ namespace PileFire
         using namespace PileSurface;
         constexpr char plugin[] = "NightreignWylderSkills.esp";
         constexpr char flame[] = "Magic\\FireWallFX01.nif";
+        // 用同一武器的无强化面板剥离专精，真实装备面板保留强化值。
+        // 起手读一次，击发消费一次。跨帧只持有数值，不保留物品实例。
+        struct Panel
+        {
+            RE::FormID weapon{};
+            float value{}, rate{};
+            std::chrono::steady_clock::time_point time{};
+        };
+        Panel panel;
+
+        Panel Capture()
+        {
+            auto* p = RE::PlayerCharacter::GetSingleton();
+            auto* entry = p ? p->GetEquippedEntryData(false) : nullptr;
+            auto* w = entry && entry->object ? entry->object->As<RE::TESObjectWEAP>() : nullptr;
+            if (!w || w != p->GetEquippedObject(false) || !w->GetAttackDamage()) return {};
+            RE::InventoryEntryData plain(w, 1);
+            const float base = p->GetDamage(&plain);
+            const float value = p->GetDamage(entry);
+            const float rate = base / w->GetAttackDamage();
+            if (Settings::pileLog) logger::info("[面板] {:08X} 实装={:.5f} 素装={:.5f} 倍率={:.5f} 重击={}",
+                w->GetFormID(), value, base, rate, p->IsPowerAttacking());
+            if (!(value > 0.f && rate > 0.f && std::isfinite(value) && std::isfinite(rate))) return {};
+            return { w->GetFormID(), value, rate, std::chrono::steady_clock::now() };
+        }
+
         struct Field
         {
             std::uint32_t serial{};
@@ -201,6 +228,7 @@ namespace PileFire
 
     void Reset()
     {
+        panel = {};
         for (auto& field : active) StopLoop(field);
         active.clear();
         PileImpact::Reset();
@@ -244,7 +272,22 @@ namespace PileFire
         field.plan = plan;
         field.next = Delay(mode);
         field.perSecond = power.perSecond;
-        const PileImpact::Shot shot{ field.serial, weapon ? weapon->GetFormID() : 0, spell->GetFormID(), power, charged };
+        PileImpact::Shot shot{ field.serial, weapon ? weapon->GetFormID() : 0, spell->GetFormID(), power, charged };
+        const auto start = panel;
+        panel = {};
+        shot.fire = power.half;
+        if (shot.weapon && shot.weapon == start.weapon &&
+            std::chrono::steady_clock::now() - start.time < std::chrono::seconds(5)) {
+            const float extra = start.value * (charged ? 5.f : 3.f);
+            const float physical = power.half + extra / start.rate;
+            const float fireBase = power.half + extra;
+            if (std::isfinite(physical) && std::isfinite(fireBase)) {
+                shot.power.half = physical;
+                shot.fire = fireBase;
+            }
+        }
+        if (Settings::pileLog) logger::info("[试算 #{}] 主手={:08X} 面板={:.5f} 倍率={:.5f} 原段={:.4f} 物理={:.4f} 火焰={:.4f}",
+            field.serial, start.weapon, start.value, start.rate, power.half, shot.power.half, shot.fire);
         const auto id = PileImpact::Create(actor, explosion, origin, shot);
         PileContact::Strike(field.serial);
         if (!id) logger::error("[桩柱 #{}] 原生初爆创建失败", field.serial);
@@ -259,6 +302,7 @@ namespace PileFire
 
     void Tick()
     {
+        if (CastSwitch::TakePanelRequest()) panel = Capture();
         PileContact::Tick();
         if (active.empty()) return;
         auto* ui = RE::UI::GetSingleton();

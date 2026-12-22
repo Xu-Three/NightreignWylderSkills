@@ -159,7 +159,9 @@ namespace PileImpact
                     for (auto& entry : bound) {
                         if (entry.handle != id) continue;
                         shot = entry.shot;
-                        if (amount > 0 && std::isfinite(amount)) pending.push_back({ shot, actor, amount });
+                        // 两段共用原生距离衰减，只有初爆火焰使用独立的面板增量。
+                        if (amount > 0 && std::isfinite(amount) && shot.power.half > 0.f)
+                            pending.push_back({ shot, actor, (amount / shot.power.half) * shot.fire });
                         break;
                     }
                 }
@@ -258,7 +260,7 @@ namespace PileImpact
             std::lock_guard lock(gate);
             bound.push_back({ ref, shot, {} });
         }
-        if (Settings::pileLog) logger::info("[初爆 #{}] {:08X} 半径={:.2f} 基础={:.3f} 各段={:.3f} 地火={:.3f}",
+        if (Settings::pileLog) logger::info("[初爆 #{}] {:08X} 半径={:.2f} 基础={:.3f} 物理={:.3f} 地火={:.3f}",
             shot.serial, result->GetFormID(), runtime.radius, shot.power.basic, runtime.damage, shot.power.perSecond);
         return result->GetFormID();
     }
