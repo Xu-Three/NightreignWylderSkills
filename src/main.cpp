@@ -2,6 +2,7 @@
 #include "Carry.h"
 #include "GameSession.h"
 #include "RuntimeLayout.h"
+#include "FrameDriver.h"
 #include "HookAim.h"
 #include "HookContact.h"
 #include "HookFacing.h"
@@ -19,7 +20,7 @@
 
 namespace
 {
-    constexpr auto kVersion = "6.4.0";   // 与 version.txt / xmake.lua 同步
+    constexpr auto kVersion = "6.4.1";   // 与 version.txt / xmake.lua 同步
 
     // 4.9.1：前置框架自检。缺任何一个都会让钩爪 / 桩柱的某段链路静默失效，以前只能靠人工比对日志。
     //   只记日志，不改变行为（TDM 另由 HookFacing / HookAim 取接口时记录）。
@@ -74,6 +75,7 @@ namespace
             HookFacing::OnPostLoad();
             break;
         case SKSE::MessagingInterface::kDataLoaded:
+            FrameRoute::Report("数据就绪");
             CheckDependencies();
             PileImpact::OnDataLoaded();
             AirInterface::Install();
@@ -90,10 +92,12 @@ namespace
             if (auto log = spdlog::default_logger()) log->flush();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
+            FrameRoute::Report("读档前");
             GameSession::Reset();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
+            FrameRoute::Report("进入游戏");
             GameSession::Begin();
             PileAudio::Reset(true);
             HookSkin::Reset();
@@ -139,15 +143,19 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
         logger::error("[兼容] SKSE 接口或跳板空间不足，取消安装");
         return false;
     }
+    if (!FrameRoute::Confirm()) {
+        logger::error("[兼容] 主帧在注册前变化，取消安装");
+        return false;
+    }
     // 注册后不能返回加载失败，否则 SKSE 卸载 DLL 会留下失效的回调。
     if (!messages->RegisterListener(OnMessage)) return false;
     if (!papyrus->Register(CastTiming::Register)) {
         logger::error("[施放] 桩柱接口注册失败，跳过安装");
         return true;
     }
-    HookPull::Install(runtime);
     // 初爆后的延时铺火独立于钩索、补光和诊断开关。
-    HookPuppet::Install();
+    if (!HookPuppet::Install()) return true;
+    HookPull::Install(runtime);
     installed = true;
     if (auto log = spdlog::default_logger()) log->flush();
     return true;

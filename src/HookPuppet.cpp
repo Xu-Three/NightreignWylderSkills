@@ -4,6 +4,7 @@
 #include "HookRope.h"
 #include "HookPuppet.h"
 #include "RuntimeLayout.h"
+#include "FrameDriver.h"
 #include "HookControls.h"
 #include "HookSkin.h"
 #include "PileLight.h"
@@ -397,28 +398,23 @@ namespace HookPuppet
             }
         }
 
-        struct FrameHook
+        void Update()
         {
-            static void thunk()
-            {
-                func();
-                if (GameSession::Quitting()) return;
-                HookControls::Tick();
-                HookFacing::Update();   // 3.9.2：锁朝向到时释放
-                HookAim::Tick();        // 4.6.0：出膛回调与平滑牵引独立于木偶实例
-                HookSkin::Begin();
-                Compute();
-                HookSkin::End();
-                Apply();
-                HookContact::Commit();
-                CastSwitch::TickView();
-                PileAudio::Tick();
-                PileLight::Tick();
-                PileFire::Tick();
-                CastTiming::Tick();
-            }
-            static inline REL::Relocation<decltype(thunk)> func;
-        };
+            if (GameSession::Quitting()) return;
+            HookControls::Tick();
+            HookFacing::Update();
+            HookAim::Tick();
+            HookSkin::Begin();
+            Compute();
+            HookSkin::End();
+            Apply();
+            HookContact::Commit();
+            CastSwitch::TickView();
+            PileAudio::Tick();
+            PileLight::Tick();
+            PileFire::Tick();
+            CastTiming::Tick();
+        }
 
         struct LateHook
         {
@@ -460,16 +456,21 @@ namespace HookPuppet
         return true;
     }
 
-    void Install()
+    bool Install()
     {
         const auto frame = RuntimeLayout::Site(RuntimeLayout::Point::Frame);
-        const auto late = RuntimeLayout::Site(RuntimeLayout::Point::Late);
+        auto late = RuntimeLayout::Site(RuntimeLayout::Point::Late);
         const bool curves = HookRope::Load("Data\\SKSE\\Plugins\\NightreignWylderSkills.rope");
         logger::info("[钩索] 绳腹惯性 {:.2f}，{}", Settings::ropeInertia, curves ? "源曲线已载入" : "数据缺失或损坏，使用直线回收");
         auto& trampoline = SKSE::GetTrampoline();
-        FrameHook::func = trampoline.write_call<5>(frame, FrameHook::thunk);
+        if (!FrameRoute::Install(Update)) return false;
+        if (late && !FrameRoute::ConfirmLate()) {
+            logger::warn("[兼容] 晚帧在安装前变化，保留前序调用，仅主帧刷新");
+            late = 0;
+        }
         if (late) LateHook::func = trampoline.write_call<5>(late, LateHook::thunk);
         PileFire::Enable();
         logger::info("[钩爪] 已挂接主循环（{:X} / {:X}）", frame - REL::Module::get().base(), late ? late - REL::Module::get().base() : 0);
+        return true;
     }
 }
