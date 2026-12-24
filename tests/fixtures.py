@@ -12,9 +12,9 @@ def unique(text, marker):
 def scene_unit(src):
     code = (src / "HookPuppet.cpp").read_text(encoding="utf-8-sig")
     start = unique(code, "namespace HookPuppet")
-    hooks = unique(code, "        struct FrameHook")
+    hooks = unique(code, "        void Update()")
     reset = unique(code, "\n    void Reset()")
-    install = unique(code, "\n    void Install()")
+    install = unique(code, "\n    bool Install()")
     if not start < hooks < reset < install:
         raise ValueError("场景初始化顺序变化，请核对离线测试边界")
     return code[start:hooks] + "    }\n" + code[reset:install] + "}\n"
