@@ -21,6 +21,10 @@ namespace FrameRoute
     constexpr std::size_t mainOffset = RuntimeLayout::calls[0].se;
     constexpr std::size_t clearOffset = mainOffset - 5;
     constexpr std::size_t countOffset = mainOffset + 12;
+    constexpr std::size_t exitOffset = countOffset + 5;
+    constexpr std::size_t tailBegin = mainOffset - 10;
+    constexpr std::size_t seLength = 0x764;
+    using Tail = std::array<std::uint8_t, seLength - tailBegin>;
     constexpr std::uint32_t clearID = 21400, countID = 100571, contextID = 528150;
     struct Neighbors
     {
@@ -29,8 +33,10 @@ namespace FrameRoute
         Address context{};
         Bytes clearCode;
         Bytes countCode;
+        Address verifiedExit{};
     };
     Address Direct(Bytes code, Address start, std::size_t offset);
+    Address ExitJump(Bytes code, Address start);
     Choice Alternate(RuntimeLayout::Build build, Bytes code, Address start, Address original,
                      const Neighbors& neighbors);
 

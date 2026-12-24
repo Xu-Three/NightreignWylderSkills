@@ -12,7 +12,7 @@ namespace RuntimeLayout
         Address spawn{};
         FrameRoute::Choice selected{};
         Build currentBuild{};
-        Address preserved{};
+        FrameRoute::Tail preserved{};
 
         bool Inside(REL::Segment::Name name, Address address, std::size_t size)
         {
@@ -49,10 +49,12 @@ namespace RuntimeLayout
             const auto context = REL::ID(contextID).address();
             const auto before = Direct(code, start, clearOffset);
             const auto after = Direct(code, start, countOffset);
+            const auto exit = ExitJump(code, start);
+            if (exit && !ExternalCode(exit)) return {};
             if ((before != clear && !ExternalCode(before)) || (after != count && !ExternalCode(after)))
                 return {};
             return Alternate(build, code, start, target,
-                { clear, count, context, Executable(clear, 0x34), Executable(count, 7) });
+                { clear, count, context, Executable(clear, 0x34), Executable(count, 7), exit });
         }
 
         void DescribeFrame(Build build, const Call& rule, FrameRoute::Bytes code, Address start)
@@ -94,7 +96,7 @@ namespace RuntimeLayout
         logger::info("[兼容] 本体 {}，SKSE 运行时 {:08X}", exe.version().string("."), runtime);
         currentBuild = build;
         selected = {};
-        preserved = 0;
+        preserved = {};
         bool pile = true;
         for (std::size_t i = 0; i < calls.size(); ++i) {
             const auto point = static_cast<Point>(i);
@@ -107,7 +109,9 @@ namespace RuntimeLayout
                 DescribeFrame(build, rule, code, start);
                 selected = AlternateSite(build, code, start, target);
                 if (selected.site) {
-                    preserved = FrameRoute::Direct(code, start, FrameRoute::mainOffset);
+                    std::memcpy(preserved.data(), code.data() + FrameRoute::tailBegin, preserved.size());
+                    if (const auto exit = FrameRoute::ExitJump(code, start))
+                        logger::info("[帧诊断] +759 已有外部跳转，保留原状，{}", FrameRoute::Describe(exit));
                     sites[i] = selected.site;
                     const bool clear = selected.kind == FrameRoute::Kind::AfterClear;
                     logger::info("[兼容] 主帧 {}+{:X} → {}", rule.owner.Id(build), sites[i] - start,
@@ -174,7 +178,8 @@ namespace FrameRoute
         const auto code = Function(start);
         if (selected.kind == Kind::Original)
             return selected.target == target && Find(Point::Frame, currentBuild, code, start, target) == selected.site;
-        return Direct(code, start, mainOffset) == preserved &&
+        return code.size() == seLength &&
+               !std::memcmp(code.data() + tailBegin, preserved.data(), preserved.size()) &&
                AlternateSite(currentBuild, code, start, target) == selected;
     }
 }

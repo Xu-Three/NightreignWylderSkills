@@ -34,6 +34,20 @@ namespace FrameRoute
             return c.size() == 7 && c[0] == 0xFF && c[1] == 0x81 && c[2] == 0xC8 &&
                 !c[3] && !c[4] && !c[5] && c[6] == 0xC3;
         }
+
+        bool ValidExit(Bytes code, Address start, Address verified)
+        {
+            // 计数之后的五字节还原指令可被其它插件独立接管。后六字节仍须完全一致。
+            constexpr std::uint8_t restore[]{ 0x48, 0x8B, 0x5C, 0x24, 0x40 };
+            constexpr std::uint8_t finish[]{ 0x48, 0x83, 0xC4, 0x30, 0x5F, 0xC3 };
+            static_assert(exitOffset + sizeof(restore) + sizeof(finish) == seLength);
+            const auto* tail = code.data() + exitOffset;
+            if (std::memcmp(tail + sizeof(restore), finish, sizeof(finish))) return false;
+            if (!verified) return std::memcmp(tail, restore, sizeof(restore)) == 0;
+            return ExitJump(code, start) == verified &&
+                verified != Direct(code, start, mainOffset) && verified != Direct(code, start, clearOffset) &&
+                verified != Direct(code, start, countOffset);
+        }
     }
 
     Address Direct(Bytes code, Address start, std::size_t offset)
@@ -42,18 +56,22 @@ namespace FrameRoute
         return Relative(code, start, offset + 1);
     }
 
+    Address ExitJump(Bytes code, Address start)
+    {
+        if (code.size() != seLength || code[exitOffset] != 0xE9) return 0;
+        return Relative(code, start, exitOffset + 1);
+    }
+
     Choice Alternate(RuntimeLayout::Build build, Bytes code, Address start, Address original,
                      const Neighbors& n)
     {
         // 三次连续调用、读取同一全局对象、末次调用、函数收尾。只处理主帧被改向的情形，
         // 不为模糊匹配、原调用重复或不认识的指令布局放行。
-        if (build != RuntimeLayout::Build::SE || !start || !original || code.size() != 0x764 ||
+        if (build != RuntimeLayout::Build::SE || !start || !original || code.size() != seLength ||
             code[mainOffset-10] != 0xE8 || code[clearOffset] != 0xE8 || code[countOffset] != 0xE8 ||
             code[mainOffset+5] != 0x48 || code[mainOffset+6] != 0x8B || code[mainOffset+7] != 0x0D ||
             !n.context || Relative(code, start, mainOffset+8) != n.context ||
-            code[countOffset+5] != 0x48 || code[countOffset+6] != 0x8B ||
-            code[countOffset+10] != 0x48 || code[countOffset+11] != 0x83 ||
-            code[code.size()-2] != 0x5F || code.back() != 0xC3) return {};
+            !ValidExit(code, start, n.verifiedExit)) return {};
         const auto current = Direct(code, start, mainOffset);
         if (!current || current == original || current == n.clear || current == n.count) return {};
         for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
