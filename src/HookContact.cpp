@@ -23,7 +23,8 @@ namespace HookContact
         {
             std::uint32_t serial{};
             float t{}, arrival{}, release{}, finish{};
-            RE::NiAVObject* head{};
+            // 碰撞事件同步分发时可能清理或换下模型。当前回执持有爪头，恢复临时别名后再释放。
+            RE::NiPointer<RE::NiAVObject> head;
             bool alias{};
         };
         struct Sweep
@@ -37,7 +38,7 @@ namespace HookContact
         std::mutex mutex;
         std::atomic<bool> changed{ false };
         thread_local bool sending{};
-        Frame frame;     // 下面两项只由主循环访问
+        Frame frame;     // 下面两项只由主线程访问
         Sweep sweep;
 
         void OnHit(const PRECISION_API::PrecisionHitData& contact, const RE::HitData& data)
@@ -106,7 +107,7 @@ namespace HookContact
                 issued = true;
             }
             if (f.alias) f.head->name = saved;
-            if (!back && issued) Remember(f.serial, f.head);
+            if (!back && issued) Remember(f.serial, f.head.get());
             if (Settings::hookLog) logger::info("[接触 #{}] {}程 {:.3f}，到点 {:.3f}，收回 {:.3f}，结束 {:.3f}，多实例 {}",
                 f.serial, back ? "回" : "去", f.t, f.arrival, f.release, f.finish, f.alias);
             return issued;
@@ -128,7 +129,7 @@ namespace HookContact
 
     void Reset()
     {
-        // 读档或换招在主线程撤销本发，晚帧不能再使用上一棵场景树的爪头。
+        // 读档或换招撤销本发，丢弃尚未提交的旧场景爪头。
         frame = {};
         sweep = {};
         std::lock_guard l(mutex);
@@ -227,7 +228,8 @@ namespace HookContact
 
     void Pose(const HookAim::Shot& shot, float travel, float elapsed, float finish, RE::NiAVObject* head, bool multiple)
     {
-        frame = { shot.serial, elapsed, shot.launch + travel, shot.release, finish, head, multiple };
+        frame = { shot.serial, elapsed, shot.launch + travel, shot.release, finish,
+                  RE::NiPointer<RE::NiAVObject>{ head }, multiple };
     }
 
     bool OutboundFinished(std::uint32_t serial)

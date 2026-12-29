@@ -38,14 +38,14 @@ namespace HookAim
         return .36f - .18f * u * u * (3.f - 2.f * u);
     }
     void SightNext(Shot preview);
-    void ResolveHotkey(std::uint32_t serial, bool direct);  // 施法返回后交接编号。换招与追加由主循环发起
+    void ResolveHotkey(std::uint32_t serial, bool direct);  // 施法返回后交接编号。换招与追加由主线程发起
     void YieldToPile();      // 桩柱成功起手后结束本发
     void OnDataLoaded();     // 查找标记，注册效果施加事件
     void Reset();            // 切换存档前撤销本发，不重用旧序号
     void OnGameLoaded();     // 给玩家挂动画事件监听（剪辑开始事件）
     bool Get(Shot& a_out);   // 已对齐起手的施放。BFCO 快捷交接必须收到开播事件，旧入口保留 fStartFallback
     bool IsPending(std::uint32_t serial); // 延迟任务只能操作尚未出膛的当前一发
-    // 4.6.0：主循环每帧（HookPuppet 的帧钩子）驱动平滑牵引与出膛回调，独立于 ARTO 木偶实例
+    // 主线程输入派发驱动平滑牵引与出膛回调，独立于 ARTO 木偶实例
     void Tick();
     bool GetTrajectory(std::uint32_t a_serial, Shot& a_out);              // 取 Tick 算好的轨迹（HookPuppet 摆木偶用）
     bool GetDragAnchor(std::uint32_t a_serial, RE::NiPoint3& a_out);      // 牵引中钩索锚点跟随目标当前位置

@@ -1,7 +1,7 @@
 #pragma once
 #include "HookAim.h"
 
-// 用本发实际写入的爪头发送两段 Precision 事件。动作事件、物理回执均只更新状态，主循环负责施放和移动。
+// 用本发实际写入的爪头发送两段 Precision 事件。动作事件、物理回执均只更新状态，主线程负责施放和移动。
 namespace HookContact
 {
     void Install();

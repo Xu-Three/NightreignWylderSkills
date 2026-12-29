@@ -54,7 +54,7 @@ namespace HookPuppet
             RE::NiTransform local, world;
         };
 
-        // 只在主循环内按标识比较，不跨帧引用节点。场景卸载时与轨迹一起丢弃。
+        // 只在主线程按标识比较，不跨帧引用节点。场景卸载时与轨迹一起丢弃。
         struct Mount
         {
             std::uint32_t serial{};
@@ -407,8 +407,8 @@ namespace HookPuppet
             Compute();
             HookSkin::End();
             Apply();
-            g_writes.clear();   // 本次更新即用即放，跨帧不再重放旧姿态。
             HookContact::Commit();
+            g_writes.clear();   // 提交完成即释放，跨帧不再重放旧姿态。
             CastSwitch::TickView();
             PileAudio::Tick();
             PileLight::Tick();
