@@ -11,6 +11,7 @@
 #include "PileFire.h"
 #include "CastTiming.h"
 #include "CastSwitch.h"
+#include "SkillEntry.h"
 #include "HookAim.h"
 #include "HookFacing.h"
 #include "HookPull.h"
@@ -410,6 +411,7 @@ namespace HookPuppet
             HookContact::Commit();
             g_writes.clear();   // 提交完成即释放，跨帧不再重放旧姿态。
             CastSwitch::TickView();
+            SkillEntry::Tick();
             PileAudio::Tick();
             PileLight::Tick();
             PileFire::Tick();

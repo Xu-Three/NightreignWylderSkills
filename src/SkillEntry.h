@@ -4,8 +4,7 @@
 namespace SkillEntry
 {
     bool Register(RE::BSScript::IVirtualMachine* vm);
-    void Install(RE::TESDataHandler* data);
-    void Observe(const RE::TESMagicEffectApplyEvent& event);
+    void Install();
     void Reset();
     void Tick();
 

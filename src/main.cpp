@@ -85,6 +85,7 @@ namespace
             }
             CastTiming::Install();
             CastSwitch::Install();
+            SkillEntry::Install();
             PileAudio::Install();
             HookContact::Install();
             HookAim::OnDataLoaded();

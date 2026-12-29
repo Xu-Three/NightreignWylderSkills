@@ -37,6 +37,22 @@ namespace SkillEntry
             return false;
         }
 
+        // 这里只记录玩家的占位变化。读取生效列表和写图变量都留给主线程。
+        using Event = RE::TESMagicEffectApplyEvent;
+        using Result = RE::BSEventNotifyControl;
+        struct Observer final : RE::BSTEventSink<Event>
+        {
+            Result ProcessEvent(const Event* event, RE::BSTEventSource<Event>*) override
+            {
+                if (!event || !event->magicEffect) return Result::kContinue;
+                const auto id = event->magicEffect;
+                const auto bit = ash && id == ash->GetFormID() ? war : dew && id == dew->GetFormID() ? bottle :
+                                 talent && id == talent->GetFormID() ? jump : 0u;
+                if (bit && event->target.get() == Player::GetSingleton()) applied.fetch_or(bit);
+                return Result::kContinue;
+            }
+        } observer;
+
         void Disarm(Player* player)
         {
             if (player) player->SetGraphVariableInt(RE::BSFixedString(variable), 0);
@@ -52,8 +68,11 @@ namespace SkillEntry
         return true;
     }
 
-    void Install(RE::TESDataHandler* data)
+    void Install()
     {
+        auto* data = RE::TESDataHandler::GetSingleton();
+        auto* source = RE::ScriptEventSourceHolder::GetSingleton();
+        if (special || !source) return;
         if (!data || !GetModuleHandleA("BFCO.dll") || !GetModuleHandleA("AnimationInjector.dll") ||
             !GetModuleHandleA("OpenAnimationReplacer.dll")) return;
         auto* bfco = data->LookupModByName("SCSI-ACTbfco-Main.esp");
@@ -68,15 +87,7 @@ namespace SkillEntry
         stake = data->LookupForm<Effect>(0x808, Settings::plugin);
         special = idle;
         Reset();
-    }
-
-    void Observe(const RE::TESMagicEffectApplyEvent& event)
-    {
-        if (!special) return;
-        const auto id = event.magicEffect;
-        const auto bit = ash && id == ash->GetFormID() ? war : dew && id == dew->GetFormID() ? bottle :
-                         talent && id == talent->GetFormID() ? jump : 0u;
-        if (bit && event.target.get() == Player::GetSingleton()) applied.fetch_or(bit);
+        source->AddEventSink<RE::TESMagicEffectApplyEvent>(&observer);
     }
 
     void Reset()

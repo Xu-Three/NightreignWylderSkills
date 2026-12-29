@@ -1,6 +1,7 @@
 #include "GameSession.h"
 #include "FrameDriver.h"
 #include "CastSwitch.h"
+#include "SkillEntry.h"
 #include "HookAim.h"
 #include "HookPull.h"
 #include "HookPuppet.h"
@@ -55,6 +56,7 @@ namespace GameSession
         if (active) FrameRoute::Report("退出场景");
         active = false;
         CastSwitch::Reset();
+        SkillEntry::Reset();
         PileAudio::Reset(false);
         HookAim::Reset();
         HookPull::Reset();
