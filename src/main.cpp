@@ -20,7 +20,7 @@
 
 namespace
 {
-    constexpr auto kVersion = "6.4.1";   // 与 version.txt / xmake.lua 同步
+    constexpr auto kVersion = "6.5.0";   // 与 version.txt / xmake.lua 同步
 
     // 4.9.1：前置框架自检。缺任何一个都会让钩爪 / 桩柱的某段链路静默失效，以前只能靠人工比对日志。
     //   只记日志，不改变行为（TDM 另由 HookFacing / HookAim 取接口时记录）。
@@ -96,9 +96,14 @@ namespace
             GameSession::Reset();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
+            if (!a_msg->data) {
+                GameSession::Reset();
+                logger::warn("[兼容] 读档失败，未启动技能更新");
+                break;
+            }
+            [[fallthrough]];
         case SKSE::MessagingInterface::kNewGame:
             FrameRoute::Report("进入游戏");
-            GameSession::Begin();
             PileAudio::Reset(true);
             HookSkin::Reset();
             PileLight::Reset();
@@ -111,6 +116,7 @@ namespace
             HookAim::OnGameLoaded();
             CastTiming::OnLoad();
             HookFacing::OnGameLoaded();
+            GameSession::Begin();
             break;
         default:
             break;
@@ -134,17 +140,13 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
     }
     Settings::Load();
     if (!RuntimeLayout::Prepare(runtime)) {
-        logger::error("[兼容] 运行时或主帧校验失败，未注册回调或修改游戏调用点");
+        logger::error("[兼容] 运行时校验失败，未注册回调或修改游戏调用点");
         return false;
     }
     auto* messages = SKSE::GetMessagingInterface();
     auto* papyrus = SKSE::GetPapyrusInterface();
-    if (!messages || !papyrus || !SKSE::GetTaskInterface() || SKSE::GetTrampoline().free_size() < 6 * 14) {
+    if (!messages || !papyrus || !SKSE::GetTaskInterface() || SKSE::GetTrampoline().free_size() < 4 * 14) {
         logger::error("[兼容] SKSE 接口或跳板空间不足，取消安装");
-        return false;
-    }
-    if (!FrameRoute::Confirm()) {
-        logger::error("[兼容] 主帧在注册前变化，取消安装");
         return false;
     }
     // 注册后不能返回加载失败，否则 SKSE 卸载 DLL 会留下失效的回调。

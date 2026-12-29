@@ -1,5 +1,5 @@
 #pragma once
-// 4.13.0：取出膛点 → 发布轨迹 → 重新收集特效 → HookRope 解算 → 写入并在晚帧重放。
+// 取出膛点 → 发布轨迹 → 重新收集特效 → HookRope 解算 → 在同一次主线程任务写入。
 // NWS_PHead 始终是拴绳端；长节 NWS_PRope 和短节 NWS_DockRope 共用一条中心线。
 namespace HookPuppet
 {

@@ -33,7 +33,7 @@ namespace RuntimeLayout
         }
     };
 
-    enum class Point { Frame, Late, Visible, Damage, Weapon, Magnitude, Spawn, Count };
+    enum class Point { Visible, Damage, Weapon, Magnitude, Spawn, Count };
     struct Call
     {
         Pair owner, callee;
@@ -56,8 +56,6 @@ namespace RuntimeLayout
     // 四列位置分别来自 1.5.97、1.6.640、1.6.1170、1.7.104 的实际调用。
     // 位置只用于复核，在所属函数内按独立目标和上下文找到唯一指令后才接受。
     inline constexpr std::array<Call, static_cast<std::size_t>(Point::Count)> calls{ {
-        { { 35565, 36564 }, { 76765, 78641 }, 0x748, 0xC26, 0xC2B, 0xC3D, 0, "主帧" },
-        { { 35565, 36564 }, { 90944, 93519 }, 0x56D, 0x9DC, 0x9DC, 0x9EE, 0, "晚帧" },
         { { 42677, 43849 }, { 42680, 43852 }, 0x38C, 0x3C2, 0x3C2, 0x3C2, 0, "爆炸可见性" },
         { { 42677, 43849 }, { 42835, 44004 }, 0x3D0, 0x406, 0x406, 0x406, 0, "爆炸伤害" },
         { { 42844, 44016 }, { 23073, 23526 }, 0x0A1, 0x096, 0x096, 0x096, 35, "武器增益" },

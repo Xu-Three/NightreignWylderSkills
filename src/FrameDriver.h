@@ -1,11 +1,10 @@
 #pragma once
-#include "FrameRoute.h"
 
 namespace FrameRoute
 {
-    Choice Selected();
-    bool Confirm();
-    bool ConfirmLate();
     bool Install(void (*update)());
+    void Begin();
+    void Stop();
+    void Pulse(bool empty);
     void Report(const char* phase);
 }

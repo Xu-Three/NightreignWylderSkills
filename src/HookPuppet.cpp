@@ -3,7 +3,6 @@
 #include "HookPose.h"
 #include "HookRope.h"
 #include "HookPuppet.h"
-#include "RuntimeLayout.h"
 #include "FrameDriver.h"
 #include "HookControls.h"
 #include "HookSkin.h"
@@ -408,6 +407,7 @@ namespace HookPuppet
             Compute();
             HookSkin::End();
             Apply();
+            g_writes.clear();   // 本次更新即用即放，跨帧不再重放旧姿态。
             HookContact::Commit();
             CastSwitch::TickView();
             PileAudio::Tick();
@@ -415,17 +415,6 @@ namespace HookPuppet
             PileFire::Tick();
             CastTiming::Tick();
         }
-
-        struct LateHook
-        {
-            static void thunk(void* a_this)
-            {
-                func(a_this);
-                Apply();
-            }
-            static inline REL::Relocation<decltype(thunk)> func;
-        };
-
     }
 
     void Reset()
@@ -458,19 +447,10 @@ namespace HookPuppet
 
     bool Install()
     {
-        const auto frame = RuntimeLayout::Site(RuntimeLayout::Point::Frame);
-        auto late = RuntimeLayout::Site(RuntimeLayout::Point::Late);
         const bool curves = HookRope::Load("Data\\SKSE\\Plugins\\NightreignWylderSkills.rope");
         logger::info("[钩索] 绳腹惯性 {:.2f}，{}", Settings::ropeInertia, curves ? "源曲线已载入" : "数据缺失或损坏，使用直线回收");
-        auto& trampoline = SKSE::GetTrampoline();
         if (!FrameRoute::Install(Update)) return false;
-        if (late && !FrameRoute::ConfirmLate()) {
-            logger::warn("[兼容] 晚帧在安装前变化，保留前序调用，仅主帧刷新");
-            late = 0;
-        }
-        if (late) LateHook::func = trampoline.write_call<5>(late, LateHook::thunk);
         PileFire::Enable();
-        logger::info("[钩爪] 已挂接主循环（{:X} / {:X}）", frame - REL::Module::get().base(), late ? late - REL::Module::get().base() : 0);
         return true;
     }
 }

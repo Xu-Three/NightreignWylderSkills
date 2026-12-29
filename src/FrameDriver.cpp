@@ -1,65 +1,51 @@
 #include "FrameDriver.h"
 #include "FrameProbe.h"
+#include "FrameRoute.h"
 
 namespace FrameRoute
 {
     namespace
     {
-        Choice frame{};
-        Address installedTarget{};
+        Gate gate;
+        Stats stats;
         void (*updateSkills)() = nullptr;
-        std::atomic<std::uint64_t> updates{};
-        thread_local TickGuard guard;
 
-        Address Current(Address site)
+        void Run(Gate::Ticket ticket)
         {
-            return Direct({ reinterpret_cast<const std::uint8_t*>(site), 5 }, site, 0);
-        }
-
-        void Tick()
-        {
-            updates.fetch_add(1, std::memory_order_relaxed);
+            if (!gate.Enter(ticket)) {
+                ++stats.stale;
+                return;
+            }
+            const auto count = ++stats.updates;
             updateSkills();
-        }
-
-        // 两处无参调用都是先转发，再更新。带对象的备用调用顺序相反。
-        // 每条路径只调用选中位置的原函数，永远不额外调用已被占用的主帧。
-        void After()
-        {
-            reinterpret_cast<void (*)()>(frame.target)();
-            guard.Run(Tick);
-        }
-
-        void Before(void* object)
-        {
-            guard.Run(Tick);
-            reinterpret_cast<void (*)(void*)>(frame.target)(object);
+            gate.Finish(ticket);
+            if (count == 1 || count == 120) stats.Log("主线程任务");
         }
     }
 
     bool Install(void (*update)())
     {
-        if (!update || frame.site || !Confirm()) {
-            logger::error("[兼容] 主帧安装前复核失败，保留当前调用");
-            return false;
-        }
-        frame = Selected();
+        if (!update || updateSkills || !SKSE::GetTaskInterface()) return false;
         updateSkills = update;
-        auto& trampoline = SKSE::GetTrampoline();
-        if (frame.kind == Kind::BeforeCount) trampoline.write_call<5>(frame.site, Before);
-        else trampoline.write_call<5>(frame.site, After);
-        installedTarget = Current(frame.site);
-        logger::info("[帧诊断] 已安装 本体+{:X}，原目标 本体+{:X}",
-                     frame.site - REL::Module::get().base(), frame.target - REL::Module::get().base());
+        logger::info("[帧诊断] 输入派发 → SKSE 主线程任务，未挂接主循环");
         return true;
     }
 
-    void Report(const char* phase)
+    void Begin() { gate.Switch(updateSkills != nullptr); }
+    void Stop() { gate.Switch(false); }
+    void Report(const char* phase) { stats.Log(phase); }
+
+    void Pulse(bool empty)
     {
-        if (!frame.site) return;
-        const auto now = Current(frame.site);
-        logger::info("[帧诊断] {}，累计更新 {}，入口{}", phase, updates.load(std::memory_order_relaxed),
-                     now == installedTarget ? "未变" : "已由后续模块接管或改动");
-        if (now != installedTarget) logger::info("[帧诊断] 当前 {}，不重复安装", Describe(now));
+        const auto ticket = gate.Queue();
+        if (ticket == Gate::inactive) return;
+        if (ticket == Gate::merged) {
+            ++stats.merged;
+            return;
+        }
+        ++stats.queued;
+        if (empty) ++stats.empty;
+        // 每次输入派发最多挂起一次任务。不能在任务里自行续排，SKSE 会在同一轮清空队列。
+        SKSE::GetTaskInterface()->AddTask([ticket] { Run(ticket); });
     }
 }

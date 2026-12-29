@@ -1,4 +1,5 @@
 #include "HookControls.h"
+#include "FrameDriver.h"
 #include "HookHotkey.h"
 #include "HookPull.h"
 #include "HookContact.h"
@@ -138,7 +139,11 @@ namespace HookControls
             RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* list,
                 RE::BSTEventSource<RE::InputEvent*>*) override
             {
-                if (!list || !*list) return RE::BSEventNotifyControl::kContinue;
+                if (!list || !*list) {
+                    // 松手后即使没有新按键，仍须推进飞行、回收与延时铺火。
+                    FrameRoute::Pulse(true);
+                    return RE::BSEventNotifyControl::kContinue;
+                }
                 auto* player = Player::GetSingleton();
                 if (Settings::castTiming) {
                     static bool confirmed = false;
@@ -156,6 +161,7 @@ namespace HookControls
                     key->device = Device::kKeyboard;
                     key->SetIDCode(0);
                 }
+                FrameRoute::Pulse(false);
                 return RE::BSEventNotifyControl::kContinue;
             }
         } sink;

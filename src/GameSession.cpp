@@ -1,4 +1,5 @@
 #include "GameSession.h"
+#include "FrameDriver.h"
 #include "CastSwitch.h"
 #include "HookAim.h"
 #include "HookPull.h"
@@ -12,7 +13,7 @@ namespace GameSession
 {
     namespace
     {
-        // 只由读档消息、主线程任务和主帧读写。
+        // 只由读档消息与主线程任务读写。
         bool active = false;
 
         struct MainMenuSink final : RE::BSTEventSink<RE::MenuOpenCloseEvent>
@@ -42,10 +43,16 @@ namespace GameSession
         if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&sink);
     }
 
-    void Begin() { active = true; }
+    void Begin()
+    {
+        active = true;
+        FrameRoute::Begin();
+    }
 
     void Reset()
     {
+        FrameRoute::Stop();
+        if (active) FrameRoute::Report("退出场景");
         active = false;
         CastSwitch::Reset();
         PileAudio::Reset(false);
