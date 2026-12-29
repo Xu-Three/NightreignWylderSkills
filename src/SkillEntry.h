@@ -3,6 +3,7 @@
 // 前一招仍占用冲刺重击或跳跃重击时，临时选用 BFCO 的独立入口。仅主线程接触玩家和图变量。
 namespace SkillEntry
 {
+    bool Register(RE::BSScript::IVirtualMachine* vm);
     void Install(RE::TESDataHandler* data);
     void Observe(const RE::TESMagicEffectApplyEvent& event);
     void Reset();

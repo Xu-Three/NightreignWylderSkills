@@ -15,6 +15,7 @@
 #include "CastTiming.h"
 #include "AirInterface.h"
 #include "CastSwitch.h"
+#include "SkillEntry.h"
 #include "HookPull.h"
 #include "Settings.h"
 
@@ -151,7 +152,7 @@ extern "C" DLLEXPORT bool SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
     }
     // 注册后不能返回加载失败，否则 SKSE 卸载 DLL 会留下失效的回调。
     if (!messages->RegisterListener(OnMessage)) return false;
-    if (!papyrus->Register(CastTiming::Register)) {
+    if (!papyrus->Register(CastTiming::Register) || !papyrus->Register(SkillEntry::Register)) {
         logger::error("[施放] 桩柱接口注册失败，跳过安装");
         return true;
     }

@@ -44,6 +44,14 @@ namespace SkillEntry
         }
     }
 
+    bool Register(RE::BSScript::IVirtualMachine* vm)
+    {
+        if (!vm) return false;
+        vm->RegisterFunction("EntryHint", "NWSPileNative", Hint, true);
+        vm->RegisterFunction("TryAlternate", "NWSPileNative", TryAlternate, false);
+        return true;
+    }
+
     void Install(RE::TESDataHandler* data)
     {
         if (!data || !GetModuleHandleA("BFCO.dll") || !GetModuleHandleA("AnimationInjector.dll") ||

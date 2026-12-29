@@ -1,7 +1,6 @@
 #include "CastTiming.h"
 #include "RuntimeLayout.h"
 #include "CastSwitch.h"
-#include "SkillEntry.h"
 #include "PileOrigin.h"
 #include "HookAim.h"
 #include "Settings.h"
@@ -137,8 +136,6 @@ namespace CastTiming
         if (!vm) return false;
         vm->RegisterFunction("IsFirstPerson", "NWSPileNative", IsFirstPerson, false);
         vm->RegisterFunction("SelectPileTrigger", "NWSPileNative", SelectPileTrigger, false);
-        vm->RegisterFunction("EntryHint", "NWSPileNative", SkillEntry::Hint, true);
-        vm->RegisterFunction("TryAlternate", "NWSPileNative", SkillEntry::TryAlternate, false);
         vm->RegisterFunction("SendStops", "NWSPileNative", SendStops, false);
         // 只读互斥保护的时钟。普通桩柱不必为这条检查等待下一次主线程调度。
         vm->RegisterFunction("TakeoffDelay", "NWSPileNative", TakeoffDelay, true);
