@@ -1,5 +1,6 @@
 #include "HookHotkey.h"
 #include "CastSwitch.h"
+#include "SkillEntry.h"
 #include "HookAim.h"
 #include "HookPull.h"
 #include "HookSight.h"
@@ -353,7 +354,8 @@ namespace HookHotkey
         auto* mt = player ? player->AsMagicTarget() : nullptr;
         const bool allowed = forms.direct && process && mt && mt->HasMagicEffect(forms.marker) &&
             Ready(player) && forms.idle->CheckConditions(player, nullptr, false);
-        const bool ok = allowed && HookAim::IsPending(serial) && process->PlayIdle(player, forms.idle, nullptr);
+        const bool ok = allowed && HookAim::IsPending(serial) &&
+            (SkillEntry::TryAlternate(nullptr, player, true, false) || process->PlayIdle(player, forms.idle, nullptr));
         if (Settings::hookLog || !ok) logger::info("[原生起手 #{}] 条件 {} 请求 {}", serial, allowed, ok);
     }
 

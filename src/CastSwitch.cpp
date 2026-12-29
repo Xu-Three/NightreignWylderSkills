@@ -1,4 +1,5 @@
 #include "CastSwitch.h"
+#include "SkillEntry.h"
 #include "HookAim.h"
 #include "HookContact.h"
 #include "HookFacing.h"
@@ -132,6 +133,7 @@ namespace CastSwitch
             Result ProcessEvent(const RE::TESMagicEffectApplyEvent* e, RE::BSTEventSource<RE::TESMagicEffectApplyEvent>*) override
             {
                 if (!e || !e->magicEffect) return Result::kContinue;
+                SkillEntry::Observe(*e);
                 const auto it = std::find(triggers.begin(), triggers.end(), e->magicEffect);
                 const bool rising = e->magicEffect == jump[0];
                 if ((!rising && it == triggers.end()) || e->target.get() != RE::PlayerCharacter::GetSingleton()) return Result::kContinue;
@@ -180,6 +182,7 @@ namespace CastSwitch
     void Reset()
     {
         ++epoch;
+        SkillEntry::Reset();
         requested = View::none;
         panelRequest = false;
         ReleaseView();
@@ -205,6 +208,7 @@ namespace CastSwitch
 
     void TickView()
     {
+        SkillEntry::Tick();
         const auto next = requested.exchange(View::none);
         if (!hold.owner && next == View::none) return;
 
@@ -262,6 +266,7 @@ namespace CastSwitch
         auto* data = RE::TESDataHandler::GetSingleton();
         auto* holder = RE::ScriptEventSourceHolder::GetSingleton();
         if (!data || !holder) return;
+        SkillEntry::Install(data);
         pileMarker = data->LookupForm<RE::EffectSetting>(0x808, Settings::plugin);
         cooldown = data->LookupForm<RE::EffectSetting>(0x8A0, Settings::plugin);
         Resolve(data, jump, { 0xB3A });
