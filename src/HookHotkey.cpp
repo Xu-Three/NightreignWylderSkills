@@ -178,8 +178,10 @@ namespace HookHotkey
                 last = now;
                 cast(forms.art);
                 HookAim::SightNext(std::move(h.sight));
-                // 普通首发快起，交接和追加保留 B01。引擎接收 PlayIdle 并不保证切换了攻击。
-                const bool direct = forms.direct && !resumed && pay == forms.first && !HookPull::IsInAir();
+                // 普通首发仍然同帧。前招占位时走交接用的 B01，使本次攻击在停止事件后开始。
+                // 同帧切入 BFCO 重特殊攻击有时只播首帧，钩爪发射的剪辑注解会丢失。
+                const bool direct = forms.direct && !resumed && pay == forms.first && !HookPull::IsInAir() &&
+                    !SkillEntry::Hint(nullptr, false);
                 if (forms.direct) {
                     delivery = { true, 0 };
                     cast(direct ? forms.direct : forms.fire);
@@ -354,8 +356,7 @@ namespace HookHotkey
         auto* mt = player ? player->AsMagicTarget() : nullptr;
         const bool allowed = forms.direct && process && mt && mt->HasMagicEffect(forms.marker) &&
             Ready(player) && forms.idle->CheckConditions(player, nullptr, false);
-        const bool ok = allowed && HookAim::IsPending(serial) &&
-            (SkillEntry::TryAlternate(nullptr, player, true, false) || process->PlayIdle(player, forms.idle, nullptr));
+        const bool ok = allowed && HookAim::IsPending(serial) && process->PlayIdle(player, forms.idle, nullptr);
         if (Settings::hookLog || !ok) logger::info("[原生起手 #{}] 条件 {} 请求 {}", serial, allowed, ok);
     }
 
