@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: wylder-main
-  cancel-in-progress: false
+  # 只有提交标题显式标明旧输入已作废，才让这次构建取代同组任务。
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, '[取代旧构建] ') }}
 
 env:
   COMMONLIB_REPO: https://github.com/alandtse/CommonLibSSE-NG

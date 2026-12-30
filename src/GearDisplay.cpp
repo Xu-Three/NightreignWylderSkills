@@ -28,10 +28,12 @@ namespace GearDisplay
             case Type::kOneHandDagger: return { left ? "WeaponDaggerLeft" : "WeaponDagger" };
             case Type::kStaff: return { left ? "WeaponStaffLeft" : "WeaponStaff" };
             case Type::kTwoHandSword: return { left ? "WeaponBackLeft" : "WeaponBack" };
-            case Type::kTwoHandAxe: return { left ? "WeaponBackAxeMaceLeft" : "WeaponBackAxeMace",
-                                            left ? "WeaponBackLeft" : "WeaponBack" };
+            // 双节点同时存在时，主手战斧和战锤的原件仍在 WeaponBack，弩在 WeaponBow。
+            // 副手双手斧则先找 SDS 使用的专用左侧节点。
+            case Type::kTwoHandAxe: return { left ? "WeaponBackAxeMaceLeft" : "WeaponBack",
+                                            left ? "WeaponBackLeft" : "WeaponBackAxeMace" };
             case Type::kBow: return { "WeaponBow" };
-            case Type::kCrossbow: return { "WeaponCrossbow", "WeaponBow" };
+            case Type::kCrossbow: return { "WeaponBow", "WeaponCrossbow" };
             default: return {};
             }
         }
