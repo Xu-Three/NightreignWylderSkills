@@ -27,6 +27,12 @@ namespace HookAim {
 }
 namespace HookContact {bool Interrupted(unsigned){return false;}}
 namespace CastSwitch {float OpeningDelay();}
+// 和镜头控制一样，收纳只跟随已接收的请求。模型、挂点和动作轨另有离线测试。
+namespace SkillStow {
+    int resets{},leftOnly{},bothHands{};
+    void Begin(bool both){if(both)++bothHands;else ++leftOnly;}
+    void Reset(){++resets;}
+}
 namespace HookFacing {int count{}; void YieldToPile(){++count;}}
 namespace HookPull {int count{}; void End(const char*){++count;}}
 namespace SKSE {
@@ -134,6 +140,8 @@ int main(){
     assert(TakeoffDelay()==0 && OpeningDelay()>0);
     fire(mod+0xB3A);
     Reset(); SKSE::Run();
+    TickView();
+    assert(SkillStow::resets==1 && !SkillStow::leftOnly && !SkillStow::bothHands);
     assert(OpeningDelay()==0 && TakeoffDelay()==0);
 
     // 同低位异插件、冷却两档、钩爪跳、爆炸和地火记录都不属于待收起的效果。
@@ -153,6 +161,10 @@ int main(){
     list={&a,&b};
     fire(mod+0x802); fire(a.base.id); SKSE::Run();
     assert(list.size()==1 && list.front()==&a && HookAim::count==1);
+    TickView(); TickView();
+    assert(SkillStow::leftOnly==1 && !SkillStow::bothHands);
+    Reset();
+    assert(SkillStow::resets==3 && ControlMap::GetSingleton()->enabled);
     ActiveEffect air{mod+0x817},cd{mod+0x8A0};
     int lock=1,stop=1;
     for(auto trigger:triggers){
@@ -185,6 +197,7 @@ int main(){
         ++lock;if(i)++stop;
         assert(HookAim::count==lock && HookPull::count==stop);
         TickView();assert(!ControlMap::GetSingleton()->enabled);
+        assert(SkillStow::bothHands==i+1 && SkillStow::leftOnly==1);
         ConfirmAirBlast();assert(TakeAirPile() && !TakeAirPile() && ControlMap::GetSingleton()->enabled);
     }
     air.flags={};air.elapsedSeconds=0.f;
@@ -193,5 +206,6 @@ int main(){
     b.flags.inactive=false;list={&a,&b,&air,&cd};cast();
     assert(list.size()==3 && list.front()==&a && list.back()==&cd && HookPull::count==stop);
     TickView();assert(ControlMap::GetSingleton()->enabled);
+    assert(SkillStow::bothHands==4 && SkillStow::leftOnly==1);
     std::puts("SWITCH_PASS triggers=4 reload=ok ordering=ok costs=preserved");
 }
