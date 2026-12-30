@@ -95,6 +95,7 @@ namespace GearDisplay
         const auto* part = Find(player, grip, [](const auto& slot) { return !slot.partClone->GetAppCulled(); });
         if (!part) return {};
         const auto names = Select(part->item, left);
+        if (!names.name) return {};
         for (auto* name : { names.name, names.alternate }) {
             if (!name) continue;
             auto* node = root.GetObjectByName(RE::BSFixedString(name));
@@ -106,7 +107,8 @@ namespace GearDisplay
     void Copy::Clear()
     {
         if (visual && visual->parent) visual->parent->DetachChild(visual.get());
-        if (original && original->parent == parent.get() && original->GetAppCulled())
+        // 收刀时 SDS 可能把同一件模型移到新父节点。仍只归还本次取得的具体原件。
+        if (original && original->GetAppCulled())
             original->SetAppCulled(false);
         visual.reset();
         original.reset();
@@ -117,16 +119,27 @@ namespace GearDisplay
 
     bool Copy::Valid(RE::PlayerCharacter& player, Object& root, Object& grip) const
     {
-        return visual && visual->parent == node.get() && Usable(node.get(), root) &&
+        return (!node || (visual && visual->parent == node.get() && Usable(node.get(), root))) &&
                original && original->parent == parent.get() && Under(&grip, &root) &&
                Find(player, grip, [this](const auto& slot) {
                    return slot.partClone.get() == original.get() && slot.item->GetFormID() == id;
                });
     }
 
+    bool Copy::Hide(const Item& item)
+    {
+        if (original || !item.form || !item.model || !item.model->parent ||
+            item.model->GetAppCulled()) return false;
+        original.reset(item.model);
+        parent.reset(item.model->parent);
+        id = item.form->GetFormID();
+        item.model->SetAppCulled(true);
+        return true;
+    }
+
     bool Copy::Show(const Item& item, const char* label)
     {
-        if (visual || !item.form || !item.mount || !item.model || !item.model->parent ||
+        if (visual || original || !item.form || !item.mount || !item.model || !item.model->parent ||
             item.model->GetAppCulled()) return false;
         RE::NiPointer<RE::NiObject> object{ item.model->Clone() };
         if (!object || object.get() == item.model) return false;
@@ -139,10 +152,8 @@ namespace GearDisplay
         if (copy->parent != item.mount) return false;
         visual.reset(copy);
         node.reset(item.mount);
-        original.reset(item.model);
-        parent.reset(item.model->parent);
-        id = item.form->GetFormID();
-        item.model->SetAppCulled(true);
-        return true;
+        if (Hide(item)) return true;
+        Clear();
+        return false;
     }
 }

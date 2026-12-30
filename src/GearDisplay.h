@@ -21,6 +21,8 @@ namespace GearDisplay
     public:
         void Clear();
         bool Show(const Item& item, const char* label);
+        bool Hide(const Item& item);
+        bool Held() const { return original.get() != nullptr; }
         bool Valid(RE::PlayerCharacter& player, Object& root, Object& grip) const;
         Object* Model() const { return visual.get(); }
         RE::FormID Id() const { return id; }

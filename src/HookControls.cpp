@@ -1,4 +1,5 @@
 #include "HookControls.h"
+#include "SkillStow.h"
 #include "FrameDriver.h"
 #include "HookHotkey.h"
 #include "HookPull.h"
@@ -195,6 +196,7 @@ namespace HookControls
                 if (!ok) attack = {};
             } else if (takeover.exchange(false)) {
                 HookHotkey::Branched(attack.serial);
+                SkillStow::HookClip(false);
                 HookPull::End("冲刺派生");
                 HookFacing::YieldToAttack();
                 if (Settings::hookLog) logger::info("[冲刺派生 #{}] 进入攻击，耗时 {} ms", attack.serial,
@@ -261,8 +263,10 @@ namespace HookControls
             HookHotkey::Interrupt();
         }
         if (cancel || tag == "NWS_HookBranchClose" || tag == "attackStop" ||
-            tag == "ADTF_Reapply_attackStart" || tag == "ADTF_Reapply_attackPowerStartInPlace")
+            tag == "ADTF_Reapply_attackStart" || tag == "ADTF_Reapply_attackPowerStartInPlace") {
             closed = true;
+            SkillStow::HookClip(false);
+        }
     }
 
     void Tick()

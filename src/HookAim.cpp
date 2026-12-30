@@ -1,4 +1,5 @@
 #include "HookAim.h"
+#include "SkillStow.h"
 #include "PileContact.h"
 #include "HookCast.h"
 #include "HookRange.h"
@@ -78,6 +79,7 @@ namespace HookAim
         std::uint32_t OnCast(Clock::time_point eventTime)
         {
             std::lock_guard l(g_lock);
+            SkillStow::HookClip(false);
             const auto serial = g_cast.Begin(eventTime, Settings::pullLaunch, Settings::pullRelease, Settings::pullBack);
             g_cast.shot.sight = g_sight.sight && eventTime < g_sightUntil;
             g_sight.serial = g_cast.shot.sight ? serial : 0;
@@ -143,6 +145,7 @@ namespace HookAim
                 const float since = std::chrono::duration<float>(now - g_cast.shot.cast).count();
                 if (g_cast.shot.serial && !g_cast.shot.started && since < 1.5f) {
                     g_cast.shot.started = true;
+                    SkillStow::HookClip(true);
                     g_cast.shot.start = now;
                     HookContact::Begin(g_cast.shot.serial);
                     if (Settings::hookLog) {
@@ -153,6 +156,7 @@ namespace HookAim
                     // 兜底之后真实事件才到。出膛回调还没触发就按真实时刻重新对齐（出膛 / 转向 / 拉拽 / 木偶都随之后移）；
                     //   已出膛则只记一行，不再挪时间轴（避免已发布的轨迹与拉拽时刻前后不一）。
                     g_cast.shot.fallback = false;
+                    SkillStow::HookClip(true);
                     if (!g_cast.shot.fired) {
                         g_cast.shot.start = now;
                         HookContact::Begin(g_cast.shot.serial);
