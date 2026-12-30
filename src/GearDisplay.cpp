@@ -1,0 +1,148 @@
+#include "GearDisplay.h"
+
+namespace GearDisplay
+{
+    namespace
+    {
+        using Type = RE::WEAPON_TYPE;
+        using Slot = RE::BIPED_OBJECTS;
+
+        // 使用骨架当前的装备节点，保留 IED 改过的父节点、位置、旋转和缩放。
+        // 同一种物品双持时，左右必须用不同的槽。只允许原版共用的斧锤与弓弩回退。
+        struct Anchor
+        {
+            const char* name{};
+            const char* alternate{};
+        };
+        Anchor Select(RE::TESForm* form, bool left)
+        {
+            if (!form) return {};
+            if (auto* armor = form->As<RE::TESObjectARMO>(); left && armor && armor->IsShield())
+                return { "ShieldBack" };
+            auto* weapon = form->As<RE::TESObjectWEAP>();
+            if (!weapon) return {};
+            switch (weapon->GetWeaponType()) {
+            case Type::kOneHandSword: return { left ? "WeaponSwordLeft" : "WeaponSword" };
+            case Type::kOneHandAxe: return { left ? "WeaponAxeLeft" : "WeaponAxe" };
+            case Type::kOneHandMace: return { left ? "WeaponMaceLeft" : "WeaponMace" };
+            case Type::kOneHandDagger: return { left ? "WeaponDaggerLeft" : "WeaponDagger" };
+            case Type::kStaff: return { left ? "WeaponStaffLeft" : "WeaponStaff" };
+            case Type::kTwoHandSword: return { left ? "WeaponBackLeft" : "WeaponBack" };
+            case Type::kTwoHandAxe: return { left ? "WeaponBackAxeMaceLeft" : "WeaponBackAxeMace",
+                                            left ? "WeaponBackLeft" : "WeaponBack" };
+            case Type::kBow: return { "WeaponBow" };
+            case Type::kCrossbow: return { "WeaponCrossbow", "WeaponBow" };
+            default: return {};
+            }
+        }
+
+        bool Under(Object* object, Object* ancestor)
+        {
+            for (unsigned i = 0; object && i < 48; ++i, object = object->parent)
+                if (object == ancestor) return true;
+            return false;
+        }
+
+        // 只接到当前人物骨架的躯干或腿部。排除手中的同名模型、零缩放和错挂的自定义槽。
+        bool Usable(Object* target, Object& root)
+        {
+            if (!target || !target->AsNode() || !Under(target, &root)) return false;
+            for (auto* p = target; p && p != &root; p = p->parent) {
+                if (p->GetAppCulled() || !(p->local.scale > .001f)) return false;
+                const std::string_view n = p->name.c_str() ? p->name.c_str() : "";
+                if (n == "WEAPON" || n == "SHIELD" || n == "NPC L Forearm [LLar]" ||
+                    n == "NPC R Forearm [RLar]") return false;
+                if (n == "NPC Pelvis [Pelv]" || n == "NPC Spine2 [Spn2]" ||
+                    n == "NPC Spine1 [Spn1]" || n == "NPC Spine [Spn0]") return true;
+            }
+            return false;
+        }
+
+        // 不把武器碰撞体带到背上。绝不沿共享的子对象改写原件。
+        bool DisplayOnly(Object* copy, unsigned depth)
+        {
+            if (depth > 48) return false;
+            copy->collisionObject.reset();
+            if (auto* branch = copy->AsNode()) {
+                for (const auto& child : branch->GetChildren()) {
+                    if (child && (child->parent != branch || !DisplayOnly(child.get(), depth + 1)))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        // Biped 记录和实际手骨同时匹配。弓在右手装备栏，却可能实际拿在左手。
+        template <class Match>
+        const RE::BIPOBJECT* Find(RE::PlayerCharacter& player, Object& grip, Match accept)
+        {
+            const auto& body = player.GetBiped(false);
+            if (!body) return nullptr;
+            auto* left = player.GetEquippedObject(true);
+            auto* right = player.GetEquippedObject(false);
+            for (unsigned index = Slot::kShield; index < Slot::kQuiver; ++index) {
+                if (index > Slot::kShield && index < Slot::kHandToHandMelee) continue;
+                const auto& slot = body->objects[index];
+                if (slot.item && (slot.item == left || slot.item == right) && slot.partClone &&
+                    accept(slot) && Under(slot.partClone.get(), &grip)) return &slot;
+            }
+            return nullptr;
+        }
+    }
+
+    Item Locate(RE::PlayerCharacter& player, Object& root, Object& grip, bool left)
+    {
+        const auto* part = Find(player, grip, [](const auto& slot) { return !slot.partClone->GetAppCulled(); });
+        if (!part) return {};
+        const auto names = Select(part->item, left);
+        for (auto* name : { names.name, names.alternate }) {
+            if (!name) continue;
+            auto* node = root.GetObjectByName(RE::BSFixedString(name));
+            if (Usable(node, root)) return { part->item, part->partClone.get(), node->AsNode() };
+        }
+        return { part->item, part->partClone.get(), nullptr };
+    }
+
+    void Copy::Clear()
+    {
+        if (visual && visual->parent) visual->parent->DetachChild(visual.get());
+        if (original && original->parent == parent.get() && original->GetAppCulled())
+            original->SetAppCulled(false);
+        visual.reset();
+        original.reset();
+        node.reset();
+        parent.reset();
+        id = 0;
+    }
+
+    bool Copy::Valid(RE::PlayerCharacter& player, Object& root, Object& grip) const
+    {
+        return visual && visual->parent == node.get() && Usable(node.get(), root) &&
+               original && original->parent == parent.get() && Under(&grip, &root) &&
+               Find(player, grip, [this](const auto& slot) {
+                   return slot.partClone.get() == original.get() && slot.item->GetFormID() == id;
+               });
+    }
+
+    bool Copy::Show(const Item& item, const char* label)
+    {
+        if (visual || !item.form || !item.mount || !item.model || !item.model->parent ||
+            item.model->GetAppCulled()) return false;
+        RE::NiPointer<RE::NiObject> object{ item.model->Clone() };
+        if (!object || object.get() == item.model) return false;
+        auto* copy = static_cast<Object*>(object.get());
+        if (copy->parent || !DisplayOnly(copy, 0)) return false;
+        // SDS 等按原件名字查找武器，不应把这份临时显示识别成待拔出的原件。
+        copy->name = RE::BSFixedString(label);
+        copy->SetAppCulled(false);
+        item.mount->AttachChild(copy, true);
+        if (copy->parent != item.mount) return false;
+        visual.reset(copy);
+        node.reset(item.mount);
+        original.reset(item.model);
+        parent.reset(item.model->parent);
+        id = item.form->GetFormID();
+        item.model->SetAppCulled(true);
+        return true;
+    }
+}

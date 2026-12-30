@@ -1,4 +1,5 @@
 #include "CastSwitch.h"
+#include "SkillStow.h"
 #include "HookAim.h"
 #include "HookContact.h"
 #include "HookFacing.h"
@@ -180,6 +181,7 @@ namespace CastSwitch
     void Reset()
     {
         ++epoch;
+        SkillStow::Reset();
         requested = View::none;
         panelRequest = false;
         ReleaseView();
@@ -215,6 +217,7 @@ namespace CastSwitch
         if (!player || !ui || !map || !camera || !camera->IsInThirdPerson() ||
             ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || (hold.owner && hold.owner != map)) return ReleaseView();
         if (next == View::hook || (next == View::pile && CheckPile(player) != PileEntry::denied)) {
+            SkillStow::Begin(next == View::pile);
             if (!hold.owner && !map->IsPOVSwitchControlsEnabled()) return;
             hold = { map, next };
             if (map->IsPOVSwitchControlsEnabled()) map->ToggleControls(switchPOV, false, false);

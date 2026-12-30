@@ -11,6 +11,7 @@
 #include "PileFire.h"
 #include "CastTiming.h"
 #include "CastSwitch.h"
+#include "SkillStow.h"
 #include "SkillEntry.h"
 #include "HookAim.h"
 #include "HookFacing.h"
@@ -416,6 +417,7 @@ namespace HookPuppet
             PileLight::Tick();
             PileFire::Tick();
             CastTiming::Tick();
+            SkillStow::Tick();
         }
     }
 
