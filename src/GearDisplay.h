@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 // 第三人称临时显示。调用者在已确认的游戏线程按实际动作决定哪只手需要收纳。
 // 不保存角色指针，不发装备事件。每个实例只拥有自己的替身和自己设过的显隐。
@@ -30,6 +31,7 @@ namespace GearDisplay
 
     private:
         Ref original, parent, visual, node;
+        std::vector<Ref> covered;
         RE::FormID id{};
     };
 }

@@ -109,6 +109,12 @@ namespace GearDisplay
     void Copy::Clear()
     {
         if (visual && visual->parent) visual->parent->DetachChild(visual.get());
+        // 归还本次确实隐藏过的部件。挂在手骨上的其他装备、技能道具和本来就
+        // 不显示的部件均不触碰，避免误显示武器的其他形态。
+        for (const auto& child : covered) {
+            if (child->parent == original.get() && child->GetAppCulled()) child->SetAppCulled(false);
+        }
+        covered.clear();
         // 收刀时 SDS 可能把同一件模型移到新父节点。仍只归还本次取得的具体原件。
         if (original && original->GetAppCulled())
             original->SetAppCulled(false);
@@ -133,7 +139,11 @@ namespace GearDisplay
         // 连按下一枚咒物时，游戏可能重新显示仍在同一只手上的原件。
         // 仅在本次收纳继续、挂点和持物身份都没变时补回显隐，不重建副本。
         if (!Valid(player, root, grip)) return false;
-        if (!original->GetAppCulled()) original->SetAppCulled(true);
+        if (!original->GetAppCulled()) {
+            original->SetAppCulled(true);
+            for (const auto& child : covered)
+                if (child->parent == original.get() && !child->GetAppCulled()) child->SetAppCulled(true);
+        }
         return true;
     }
 
@@ -144,6 +154,16 @@ namespace GearDisplay
         original.reset(item.model);
         parent.reset(item.model->parent);
         id = item.form->GetFormID();
+        // 下一枚咒物会在两次技能更新之间解除原件根节点的隐藏。
+        // 同时覆盖该模型当前可见的直属分支，防止这段间隙出现两把副手武器。
+        // 不移动手骨、不改模型缩放，也不碰原件的碰撞和材质。
+        if (auto* root = item.model->AsNode()) {
+            for (const auto& child : root->GetChildren()) {
+                if (!child || child->parent != root || child->GetAppCulled()) continue;
+                covered.push_back(child);
+                child->SetAppCulled(true);
+            }
+        }
         item.model->SetAppCulled(true);
         return true;
     }
