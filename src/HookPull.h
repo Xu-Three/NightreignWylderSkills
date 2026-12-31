@@ -6,7 +6,6 @@
 namespace HookPull
 {
     void Install(std::uint32_t runtime);
-    void PublishGround();
     bool CarryActive();
     void Reset();
     void OnCast();

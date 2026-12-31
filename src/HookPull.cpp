@@ -34,7 +34,6 @@ namespace HookPull
         using SetLinearVelocityFn = void (*)(RE::bhkCharacterController*, const RE::hkVector4&);
         using SimulateFn = void (*)(RE::bhkCharacterState*, RE::bhkCharacterController*);
         PhysicsChain::Slots slots{};
-        bool publishGround{};
         std::atomic<PhysicsChain::Mode> mode{ PhysicsChain::Mode{} };
 
         float Seconds(Clock::time_point a_from)
@@ -398,23 +397,6 @@ namespace HookPull
         }
     }
 
-    void PublishGround()
-    {
-        // 自愿接入的地面转发协议 NWG1。只在 1.5.97 的已知原版前序下通知，
-        // 不请求接管，不在这里改槽位。对端必须再核对本体、槽、模块及当前函数。
-        if (!publishGround || !GetModuleHandleW(L"WylderGSLayers.dll")) return;
-        const auto& slot = slots[2];
-        using PhysicsChain::Address;
-        const auto entry = reinterpret_cast<Address>(&Simulate<2>);
-        if (!slot.cell || !slot.original || slot.previous != slot.original ||
-            std::atomic_ref<Address>(*slot.cell).load() != entry) return;
-        // 版本、地面槽地址、原版函数、本插件同签名且转发一次的入口。消息同步传递。
-        std::array<Address, 4> record{ 1, reinterpret_cast<Address>(slot.cell), slot.original, entry };
-        auto* messages = SKSE::GetMessagingInterface();
-        if (messages && messages->Dispatch(0x4E574731u, record.data(), sizeof(record), "WylderGSLayers"))
-            logger::info("[共存] 已向大剑动作库提供地面转发信息 NWG1");
-    }
-
     void Install(std::uint32_t runtime)
     {
         using PhysicsChain::Address;
@@ -430,7 +412,6 @@ namespace HookPull
         }
         const auto active = PhysicsChain::Install(slots, hooks, requested);
         mode.store(active);
-        publishGround = active.pull && build == RuntimeLayout::Build::SE;
         constexpr const char* names[]{ "代理速度", "刚体速度", "地面", "空中", "起跳" };
         for (std::size_t i = 0; i < slots.size(); ++i) {
             const auto& s = slots[i];

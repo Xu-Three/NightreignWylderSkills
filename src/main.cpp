@@ -75,9 +75,6 @@ namespace
         case SKSE::MessagingInterface::kPostLoad:
             HookFacing::OnPostLoad();
             break;
-        case SKSE::MessagingInterface::kPostPostLoad:
-            HookPull::PublishGround();
-            break;
         case SKSE::MessagingInterface::kDataLoaded:
             FrameRoute::Report("数据就绪");
             CheckDependencies();
