@@ -152,6 +152,12 @@ namespace GearDisplay
         copy->SetAppCulled(false);
         item.mount->AttachChild(copy, true);
         if (copy->parent != item.mount) return false;
+        // 刚挂接的副本尚未更新世界坐标。在隐藏原件之前只刷新这一份，
+        // 避免先在世界原点停留一帧，不驱动整个人物或武器碰撞。
+        RE::NiUpdateData update{};
+        update.flags.set(RE::NiUpdateData::Flag::kDirty);
+        update.flags.set(RE::NiUpdateData::Flag::kDisableCollision);
+        copy->Update(update);
         visual.reset(copy);
         node.reset(item.mount);
         if (Hide(item)) return true;
