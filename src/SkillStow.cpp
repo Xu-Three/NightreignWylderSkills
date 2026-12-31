@@ -42,7 +42,7 @@ namespace SkillStow
                 const auto action = track.Step(dt, (std::max)(distance, guide), left && !pile && hookClip.load());
                 if (action == Track::detach) return Release("结束");
                 if (action == Track::keep) {
-                    if (display.Held() && !display.Valid(player, root, *grip))
+                    if (display.Held() && !display.Maintain(player, root, *grip))
                         Release("换装或挂点变化");
                     return;
                 }

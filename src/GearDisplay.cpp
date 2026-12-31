@@ -128,6 +128,15 @@ namespace GearDisplay
                });
     }
 
+    bool Copy::Maintain(RE::PlayerCharacter& player, Object& root, Object& grip)
+    {
+        // 连按下一枚咒物时，游戏可能重新显示仍在同一只手上的原件。
+        // 仅在本次收纳继续、挂点和持物身份都没变时补回显隐，不重建副本。
+        if (!Valid(player, root, grip)) return false;
+        if (!original->GetAppCulled()) original->SetAppCulled(true);
+        return true;
+    }
+
     bool Copy::Hide(const Item& item)
     {
         if (original || !item.form || !item.model || !item.model->parent ||
